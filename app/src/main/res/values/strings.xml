@@ -13,9 +13,10 @@
 	<string name="reminder_lunch">午餐询问</string>
 	<string name="reminder_dinner">晚餐询问</string>
 	<string name="reminder_plan">晚间规划</string>
-	<string name="settings_section_launch">跳转应用</string>
-	<string name="vocab_package_label">背单词应用包名</string>
-	<string name="vocab_package_hint">留空表示未配置；真机联调时会自动读取并填入</string>
+	<!-- 每日固定任务设置子页（0.5.0，取代原「跳转应用」分组：跳转目标改为在每个任务里选） -->
+	<string name="settings_section_routine">每日固定任务</string>
+	<string name="settings_summary_routine">%1$d 项</string>
+	<string name="settings_summary_routine_empty">还没有任务</string>
 
 	<!-- AI 接口（0.4.0 第四阶段） -->
 	<string name="settings_section_ai">AI 接口</string>
@@ -172,6 +173,35 @@
 	<string name="routine_notify_text_loop">做完回到应用点「已完成」，今天的提醒就到此为止</string>
 	<string name="routine_notify_text_once">做完回到应用点「已完成」</string>
 	<string name="routine_notify_text_linked">，会自动帮你记一笔</string>
+	<!-- 每日固定任务·设置页任务列表与编辑器 -->
+	<string name="routine_settings_hint">固定任务每天重复：到点提醒，在今日页点「已完成」打卡，第二天自动重新开始。</string>
+	<string name="routine_add_task">添加任务</string>
+	<string name="routine_new_task">新建固定任务</string>
+	<string name="routine_edit_task">编辑固定任务</string>
+	<string name="routine_field_title">任务名称</string>
+	<string name="routine_error_title">请填写任务名称</string>
+	<string name="routine_section_slots">提醒时刻</string>
+	<string name="routine_add_slot">添加时刻</string>
+	<string name="routine_slot_remove">移除此时刻</string>
+	<string name="routine_mode_once">只提醒一次</string>
+	<string name="routine_mode_loop">循环到确认</string>
+	<string name="routine_loop_interval">间隔（分钟）</string>
+	<string name="routine_loop_end">截止 %1$s</string>
+	<string name="routine_error_slots">至少保留一个提醒时刻；循环提醒的间隔不能少于 15 分钟，截止时刻要晚于开始时刻。</string>
+	<string name="routine_jump_app">跳转应用（可选）</string>
+	<string name="routine_jump_app_none">未选择</string>
+	<string name="routine_jump_app_clear">清除</string>
+	<string name="routine_pick_app_title">选择跳转应用</string>
+	<string name="routine_pick_app_search">搜索应用</string>
+	<string name="routine_pick_app_loading">正在读取应用列表…</string>
+	<string name="routine_pick_app_empty">没有匹配的应用</string>
+	<string name="routine_pick_app_selected">已选</string>
+	<string name="routine_delete_task">删除这个任务</string>
+	<string name="routine_delete_confirm_title">删除任务</string>
+	<string name="routine_delete_confirm_text">确定删除「%1$s」？它的提醒会一并取消。打卡时自动记入的饮食/运动记录不会删除。</string>
+	<string name="routine_summary_jump">跳转 %1$s</string>
+	<string name="routine_summary_no_slot">还没有提醒时刻</string>
+	<string name="today_routine_add">去设置添加</string>
 	<string name="settings_simulate_plan">30 秒后模拟晚间规划提醒</string>
 	<string name="sim_plan_scheduled">已排程，30 秒后模拟触发（未规划会收到通知）</string>
 	<string name="settings_simulate_routine">30 秒后模拟固定任务提醒</string>
@@ -244,7 +274,7 @@
 	<string name="today_todo_empty">今天没有待办，可以提前去规划</string>
 	<string name="placeholder_ai_desc">AI 生活建议与每日报告（第四阶段实现）</string>
 
-	<string name="settings_desc">此页将承载提醒时间、AI 接口、背单词目标等配置；当前提供外观与链路自检设置</string>
+	<string name="settings_desc">外观、提醒时间、每日固定任务、AI 接口、备份恢复与调试工具</string>
 	<string name="settings_section_appearance">外观</string>
 	<string name="theme_mode_system">跟随系统</string>
 	<string name="theme_mode_light">浅色</string>

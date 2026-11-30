@@ -161,10 +161,6 @@ class SettingsRepository private constructor(private val context: Context) {
 		context.dataStore.edit { it[KEY_PLAN_MINUTE] = minute }
 	}
 
-	suspend fun setVocabPackage(packageName: String) {
-		context.dataStore.edit { it[KEY_VOCAB_PACKAGE] = packageName }
-	}
-
 	suspend fun setRoutineSeeded(seeded: Boolean) {
 		context.dataStore.edit { it[KEY_ROUTINE_SEEDED] = seeded }
 	}

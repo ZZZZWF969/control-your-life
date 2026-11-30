@@ -34,9 +34,14 @@ import java.time.LocalDate
 // 今日页的每日固定任务区（0.5.0，取代背单词专用的 TodayVocabCard）：每个任务一张卡，按最早的提醒时刻排序。
 // 单时刻任务 = 原背单词卡的单行样式（一句话状态 + 完成按钮 + 跳转按钮）；
 // 多时刻任务 = 卡内每个时刻一行（时间 + 状态 + 按钮），跳转按钮放卡头。
-// 打卡与取消走 RoutineActions（落库 + 闹钟 + 通知三步收口）；已完成的时刻变淡并可取消
+// 打卡与取消走 RoutineActions（落库 + 闹钟 + 通知三步收口）；已完成的时刻变淡并可取消。
+// 一条任务都没有时显示空状态，并给一个直达设置页固定任务子页的入口（onGoToRoutines）
 @Composable
-fun TodayRoutineSection(tasksWithSlots: List<RoutineTaskWithSlots>, today: LocalDate) {
+fun TodayRoutineSection(
+	tasksWithSlots: List<RoutineTaskWithSlots>,
+	today: LocalDate,
+	onGoToRoutines: () -> Unit
+) {
 	// 没有提醒时刻的任务无处打卡，不显示；按最早时刻排序，时刻相同按创建先后
 	val visible = remember(tasksWithSlots) {
 		tasksWithSlots.filter { it.slots.isNotEmpty() }
@@ -49,13 +54,21 @@ fun TodayRoutineSection(tasksWithSlots: List<RoutineTaskWithSlots>, today: Local
 			style = MaterialTheme.typography.titleMedium
 		)
 		if (visible.isEmpty()) {
+			// 空状态：一句引导文案 + 去设置添加
 			Card(modifier = Modifier.fillMaxWidth()) {
-				Text(
-					text = stringResource(R.string.today_routine_empty),
-					style = MaterialTheme.typography.bodyMedium,
-					color = MaterialTheme.colorScheme.onSurfaceVariant,
-					modifier = Modifier.padding(16.dp)
-				)
+				Column(
+					modifier = Modifier.fillMaxWidth().padding(16.dp),
+					verticalArrangement = Arrangement.spacedBy(8.dp)
+				) {
+					Text(
+						text = stringResource(R.string.today_routine_empty),
+						style = MaterialTheme.typography.bodyMedium,
+						color = MaterialTheme.colorScheme.onSurfaceVariant
+					)
+					TextButton(onClick = onGoToRoutines) {
+						Text(stringResource(R.string.today_routine_add))
+					}
+				}
 			}
 		}
 		visible.forEach { entry ->

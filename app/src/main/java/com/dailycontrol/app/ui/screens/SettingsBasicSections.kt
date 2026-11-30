@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -34,8 +33,8 @@ import com.dailycontrol.app.util.TimeUtil
 import kotlinx.coroutines.launch
 import java.time.LocalTime
 
-// 设置子页·外观 / 提醒时间 / 跳转应用（2026-10-26 分组化重构时从旧设置页原样搬移）
-// 内容与逻辑零变化，仅归属各自的子页面
+// 设置子页·外观 / 提醒时间（2026-10-26 分组化重构时从旧设置页原样搬移）
+// 原「跳转应用」子页（手填背单词包名）已于 0.5.0 移除：跳转目标改为在每个固定任务里从应用列表点选
 
 @Composable
 internal fun AppearanceSection() {
@@ -102,28 +101,6 @@ internal fun ReminderSection() {
 		onPick = { minute ->
 			scope.launch { settings.setPlanMinute(minute) }
 		}
-	)
-}
-
-@Composable
-internal fun LaunchSection() {
-	val context = LocalContext.current
-	val scope = rememberCoroutineScope()
-	val settings = SettingsRepository.get(context)
-	// 包名编辑用本地状态优先，避免 DataStore 回流打断输入
-	val savedVocabPackage by settings.vocabPackage.collectAsStateWithLifecycle(initialValue = "")
-	var editingVocabPackage by remember { mutableStateOf<String?>(null) }
-
-	OutlinedTextField(
-		value = editingVocabPackage ?: savedVocabPackage,
-		onValueChange = { value ->
-			editingVocabPackage = value
-			scope.launch { settings.setVocabPackage(value) }
-		},
-		label = { Text(stringResource(R.string.vocab_package_label)) },
-		supportingText = { Text(stringResource(R.string.vocab_package_hint)) },
-		singleLine = true,
-		modifier = Modifier.fillMaxWidth()
 	)
 }
 

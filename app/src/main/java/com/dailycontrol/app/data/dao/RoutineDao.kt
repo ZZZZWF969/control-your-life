@@ -33,6 +33,17 @@ interface RoutineDao {
 	@Query("SELECT * FROM routine_slot WHERE id = :slotId LIMIT 1")
 	suspend fun getSlotWithTask(slotId: Long): RoutineSlotWithTask?
 
+	@Query("SELECT * FROM routine_task WHERE id = :taskId LIMIT 1")
+	suspend fun getTask(taskId: Long): RoutineTask?
+
+	@Query("SELECT * FROM routine_slot WHERE id = :slotId LIMIT 1")
+	suspend fun getSlotById(slotId: Long): RoutineSlot?
+
+	// 设置页编辑器载入某个任务及其时刻
+	@Transaction
+	@Query("SELECT * FROM routine_task WHERE id = :taskId LIMIT 1")
+	suspend fun getTaskWithSlots(taskId: Long): RoutineTaskWithSlots?
+
 	@Query("SELECT * FROM routine_slot WHERE taskId = :taskId ORDER BY remindMinute ASC, id ASC")
 	suspend fun getSlotsOfTask(taskId: Long): List<RoutineSlot>
 

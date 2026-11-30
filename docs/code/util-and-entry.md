@@ -35,6 +35,10 @@
 
 被三处共用：规划页保存后的引导弹窗、提醒页常驻入口、起床末声通知的「检查时钟闹钟」按钮——所以放工具层而非任一调用方。
 
+### InstalledApps.kt —— 已装应用清单（0.5.0）
+
+每日固定任务选跳转目标用的无状态查询：`listLaunchable(context)` 列出全部带桌面入口的应用（显示名 + 包名 + 图标，按应用名排序、中文按拼音序，按包名去重、排除应用自身）；`labelOf(context, packageName)` 取某个包名的显示名（未安装返回 null，调用方据此退回显示包名）。依赖 Manifest 的 `<queries>` MAIN/LAUNCHER 声明（安卓 11+ 包可见性，env-pitfalls #12）。
+
 ## DailyControlApp.kt —— 应用入口（根包）
 
 进程启动时最先执行的类，做两件事：

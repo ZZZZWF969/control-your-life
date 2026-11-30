@@ -63,7 +63,9 @@ fun DailyControlAppRoot(
 
 	val navController = rememberNavController()
 	val backStackEntry by navController.currentBackStackEntryAsState()
-	val currentRoute = backStackEntry?.destination?.route
+	// 带可选参数的路由（record?meal=…、settings?section=…）在返回栈里的 route 是含参数占位的模板串，
+	// 比对前先截掉问号以后的部分——否则「记录」页永远对不上底栏的 "record"，没有一格高亮（0.5.0 修复）
+	val currentRoute = backStackEntry?.destination?.route?.substringBefore('?')
 
 	// 深链消费：通知带来的路由请求执行一次即清空
 	LaunchedEffect(pendingRoute) {
@@ -114,6 +116,12 @@ fun DailyControlAppRoot(
 						navController.navigate("plan") {
 							launchSingleTop = true
 						}
+					},
+					// 今日页固定任务空状态的「去设置添加」：直达设置页的固定任务子页
+					onGoToRoutines = {
+						navController.navigate("settings?section=routine") {
+							launchSingleTop = true
+						}
 					}
 				)
 			}
@@ -137,8 +145,20 @@ fun DailyControlAppRoot(
 					}
 				})
 			}
-			composable("settings") { SettingsScreen() }
-			// 规划页：不占底栏，由提醒页入口与 22:00 通知深链进入
+			// settings 路由支持可选的 section 参数：应用内入口可直达某个子页（settings?section=routine）
+			composable(
+				route = "settings?section={section}",
+				arguments = listOf(
+					navArgument("section") {
+						type = NavType.StringType
+						nullable = true
+						defaultValue = null
+					}
+				)
+			) { entry ->
+				SettingsScreen(initialSection = entry.arguments?.getString("section"))
+			}
+			// 规划页：不占底栏，由今日页入口与 22:00 通知深链进入
 			composable("plan") {
 				PlanScreen(onDone = { navController.popBackStack() })
 			}
