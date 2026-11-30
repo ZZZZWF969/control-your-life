@@ -57,6 +57,23 @@ Room 的 `@Relation` 用法：一次查询同时拿到「记录 + 它的全部�
 - `parseOk` + `rawResponse` + `sentPayload`：格式异常降级开关、AI 原文（排查兜底）、本次发送数据全文（隐私自查入口的数据来源）——原文永远留档，数据永不丢
 - `answersJson`（0.4.1，DB v6 加列，默认 `[]`）：追问答案 `[{question,type,answer,answeredAt,submittedEpochDay}]`——问题文本冗余存储使作答与提交自包含；重生成同日报告时由生成器按问题文本匹配保留
 
+### RoutineTask.kt（`routine_task` 表，0.5.0）
+
+一行 = 一件每天要做的事（背单词 / 吃营养保健品 / 拉伸…）。提醒时刻在子表 `routine_slot`——一个任务可有多个时刻，每个时刻每天单独打卡。`targetPackage` 是可跳转的应用包名（null = 不跳转）；`linkKind` + `linkDietJson` / `linkExerciseJson` 保存「打卡时自动记录」的模板。
+
+### RoutineSlot.kt（`routine_slot` 表，0.5.0）
+
+一行 = 任务的一个提醒时刻：
+
+- `remindMode`：`once` = 到点只提醒一次；`loop` = 从 `remindMinute` 起每 `loopIntervalMinutes` 提醒一次，直到 `loopEndMinute` 或当天打卡（背单词即 loop 10:00 / 90 分钟 / 23:00）
+- `lastDoneAt`：最近一次打卡时刻，0 = 从未。**完成状态只存这一个值**——`isDoneOn(date)` 按设备时区取当日边界判断，次日自动失效，不需要零点重置任务，也不保留历史
+- `lastLinkedRecordId`：打卡时自动插入的饮食/运动记录 id，取消打卡时据此删除
+- **外键 + `onDelete = CASCADE`**：删除所属任务时提醒时刻一并删除
+
+### RoutineTaskWithSlots.kt（组合查询结果，非表）
+
+`RoutineTaskWithSlots`（任务 + 它的全部时刻，今日页与设置页一次查齐）与 `RoutineSlotWithTask`（时刻 + 所属任务，闹钟到点反查用：发通知要任务名与跳转应用，续排要时刻规则）。
+
 ### MealType.kt（枚举，非表）
 
 五个餐别。每个枚举值带两个属性：`storageName`（数据库里的存储值）和 `labelRes`（界面文案资源 id）——**存储与展示解耦**，加一种餐别只需加一行枚举加一条字符串。`fromStorage()` 做还原，认不出来时降级为零食（健壮性：坏数据不崩溃）。
@@ -90,6 +107,10 @@ DAO（Data Access Object）只声明方法签名 + SQL 注解，实现由 Room �
 - `deleteOlderThan(beforeEpochDay)`：14 天滚动清理，每次成功生成后调用
 - `getAllOnce` / `updateAnswers`（0.4.1）：生成前收集已答未提交的追问答案；界面作答只更新答案列
 
+### RoutineDao.kt（0.5.0）
+
+任务表与提醒时刻表一并声明：`observeTasksWithSlots()`（带 `@Transaction` 的组合查询，今日页/设置页订阅）、`getSlotWithTask(slotId)`（到点反查）、常规增改删（删任务时时刻由外键级联删除），以及备份支持的全表读取与清空（清空先子表 `routine_slot` 再主表）。
+
 ### TodoTaskDao.kt
 
 为规划页与调度层定制了几个特殊查询：
@@ -101,10 +122,19 @@ DAO（Data Access Object）只声明方法签名 + SQL 注解，实现由 Room �
 
 ## db/DailyControlDatabase.kt —— 单例与迁移
 
-- `@Database(... version = 7, exportSchema = true)`：版本号每次改表结构必须 +1，同时**必须**补一段 `Migration`，否则老用户升级直接崩（Room 校验版本差没有迁移路径就抛异常）。`exportSchema = true` 会把每版表结构快照存进 `app/schemas/`，升级时可 diff 对比
-- 六段迁移（1→2 加列、2→3 建子表、3→4 建待办表、4→5 建 ai_report 报告表、5→6 报告表加 answersJson 列、6→7 饮食记录加 isPackaged 列并回填）都直接写 SQL——迁移 SQL 必须与 Room 期望的表结构**严格一致**（含外键、索引、NOT NULL、DEFAULT），否则运行时校验失败
+- `@Database(... version = 8, exportSchema = true)`：版本号每次改表结构必须 +1，同时**必须**补一段 `Migration`，否则老用户升级直接崩（Room 校验版本差没有迁移路径就抛异常）。`exportSchema = true` 会把每版表结构快照存进 `app/schemas/`，升级时可 diff 对比
+- 七段迁移（1→2 加列、2→3 建子表、3→4 建待办表、4→5 建 ai_report 报告表、5→6 报告表加 answersJson 列、6→7 饮食记录加 isPackaged 列并回填、7→8 新建 routine_task / routine_slot 两表）都直接写 SQL——迁移 SQL 必须与 Room 期望的表结构**严格一致**（含外键、索引、NOT NULL、DEFAULT），否则运行时校验失败
 - 6→7 的回填规则：旧版只有零食能填重量，其中填了重量或容量的零食记为包装（有据可依才标），其余保持非包装。备份恢复旧格式文件时沿用同一条推断规则（见 `BackupManager.dietFromJson`），两处行为一致
 - `get(context)` 是双重检查锁定单例：全应用共享一个数据库连接。`@Volatile` 保证多线程读到的是已构造完成的对象
+
+### db/RoutineSeeder.kt —— 背单词 → 固定任务的一次性迁入（0.5.0）
+
+它跨了两种存储（DataStore 的旧设置键 → Room 的任务表），所以放在数据库迁移这一层。`seedIfNeeded()` 的规则：
+
+- 由设置标志 `routine_seeded` 保证全程只执行一次；全新安装也走这里（预置一条默认背单词，与旧版「背单词卡常驻」的行为一致）
+- **只有「标志未置位 且 任务表为空」时才写入**——你把任务删光之后，它不会被重新塞回来
+- 迁入内容：名称「背单词」、旧版写死的规则（10:00 起每 90 分钟到 23:00）、原跳转应用包名、当天已背状态（已背则把完成时间记在今天零点）
+- 应用启动与开机自愈两处都会调用：覆盖安装新版本后还没打开过应用就重启的话，迁入在开机广播里补做
 
 ## settings/ —— DataStore 设置仓库
 
@@ -121,10 +151,10 @@ DAO（Data Access Object）只声明方法签名 + SQL 注解，实现由 Room �
 - 各配置的语义（注释里都写了）：
 	- `themeMode`：主题
 	- `reminderTimes`：三餐询问与晚间规划的时刻，存「当日分钟数」（570 = 9:30），换算在界面层
-	- `vocabPackage`：背单词应用包名，空串 = 未配置
-	- `vocabDoneDate`：最近一次「今日已背」的日期，与今天比对即得完成状态——**按日期过期，不需要定时任务重置**
+	- `vocabPackage` / `vocabDoneDate`：**旧版背单词设置键（0.5.0 起降级为只读遗留）**——背单词已是固定任务的一条，运行时状态存于 `routine_task` / `routine_slot`；这两个键只在两处被读：`RoutineSeeder` 首次迁入时搬进任务表、恢复 0.5.0 之前的旧备份时接收
+	- `routineSeeded`：每日固定任务是否已做过首次迁入；false 时启动自愈执行一次。本机状态，不入备份
 	- `lastPlannedDate`：最近一次保存规划的日期，22:00/23:00 提醒据此判断当晚是否已规划
 	- `wakePlanDate` + `wakePlanTimes`：起床唤醒计划存档（目标日期 + 各声时刻），**开机自愈的依据**；空日期表示无计划
 	- `wakeClockConfirmedDate`：用户自记「时钟闹钟已开」的日期（应用读不到系统时钟，见 schedule 层的 WakePlanner）
 	- AI 八键（0.4.0~0.4.1）：三要素 `aiBaseUrl` / `aiApiKey` / `aiModel`（都非空 = 功能启用），水位线 `aiLastReportEpochDay`（0 = 从未生成；**成功才推进**，详见 ai-layer.md），运行痕迹 `aiLastErrorText` / `aiLastAttemptAt`，个人档案 `aiProfileJson`（0.4.1：档案型追问答案的长期存档 `[{topic,question,answer,updatedAt}]`，按 topic 覆盖），自定义 system 提示词 `aiCustomSystemPrompt`（0.4.1：空 = 用内置默认）
-	- **备份策略分两档**：`aiCustomSystemPrompt` **随备份导出**（用户定制资产，换机带走——唯一入备份的 AI 键）；其余 AI 键（Key 红线、运行痕迹）一律不入 backupSettings/restoreSettings
+	- **备份策略分两档**：`aiCustomSystemPrompt` **随备份导出**（用户定制资产，换机带走——唯一入备份的 AI 键）；其余 AI 键（Key 红线、运行痕迹）一律不入 backupSettings/restoreSettings。旧版背单词两键自 0.5.0 起也不再导出（背单词随数据库的 `routine_*` 两表走），但 `restoreSettings` 仍接收它们以兼容旧备份

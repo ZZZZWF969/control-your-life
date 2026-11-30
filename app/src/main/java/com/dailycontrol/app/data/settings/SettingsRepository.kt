@@ -39,14 +39,21 @@ class SettingsRepository private constructor(private val context: Context) {
 		)
 	}
 
-	// 背单词跳转目标的应用包名；空串表示未配置（真机联调时用 adb 读取后填入）
+	// ===== 旧版背单词设置键（0.5.0 起降级为「只读遗留」）=====
+	// 背单词已成为每日固定任务的一条，运行时状态存于 routine_task / routine_slot；
+	// 这两个键只在两处被读：RoutineSeeder 首次迁入时搬进任务表、恢复 0.5.0 之前的旧备份时接收
 	val vocabPackage: Flow<String> = context.dataStore.data.map { prefs ->
 		prefs[KEY_VOCAB_PACKAGE] ?: ""
 	}
 
-	// 背单词最近一次「今日已背」的确认日期（ISO 格式），与今天比对即得完成状态
 	val vocabDoneDate: Flow<String> = context.dataStore.data.map { prefs ->
 		prefs[KEY_VOCAB_DONE_DATE] ?: ""
+	}
+
+	// 每日固定任务是否已做过首次迁入（把背单词搬进任务表）。false 时启动自愈会执行一次。
+	// 有意不入备份快照——它描述的是「这台设备迁过没有」，不是用户数据
+	val routineSeeded: Flow<Boolean> = context.dataStore.data.map { prefs ->
+		prefs[KEY_ROUTINE_SEEDED] ?: false
 	}
 
 	// 最近一次保存「明日规划」的日期：22:00 提醒与 23:00 二次提醒据此判断当晚是否已规划
@@ -158,8 +165,8 @@ class SettingsRepository private constructor(private val context: Context) {
 		context.dataStore.edit { it[KEY_VOCAB_PACKAGE] = packageName }
 	}
 
-	suspend fun setVocabDoneDate(dateIso: String) {
-		context.dataStore.edit { it[KEY_VOCAB_DONE_DATE] = dateIso }
+	suspend fun setRoutineSeeded(seeded: Boolean) {
+		context.dataStore.edit { it[KEY_ROUTINE_SEEDED] = seeded }
 	}
 
 	suspend fun setLastPlannedDate(dateIso: String) {
@@ -224,7 +231,8 @@ class SettingsRepository private constructor(private val context: Context) {
 
 	// ===== 备份支持：设置的全量快照与还原 =====
 	// 键名与 DataStore 键一一对应（字符串化），备份文件里人类可读；
-	// last_backup_at 属于运行痕迹，不入备份
+	// last_backup_at、routine_seeded 属于运行痕迹/本机状态，不入备份；
+	// 旧版背单词两键也不再导出（背单词已是固定任务，随数据库的 routine_* 两表走）
 
 	suspend fun backupSettings(): Map<String, String> {
 		val prefs = context.dataStore.data.first()
@@ -234,8 +242,6 @@ class SettingsRepository private constructor(private val context: Context) {
 			put("lunch_minute", (prefs[KEY_LUNCH_MINUTE] ?: 810).toString())
 			put("dinner_minute", (prefs[KEY_DINNER_MINUTE] ?: 1170).toString())
 			put("plan_minute", (prefs[KEY_PLAN_MINUTE] ?: 1320).toString())
-			put("vocab_package", prefs[KEY_VOCAB_PACKAGE] ?: "")
-			put("vocab_done_date", prefs[KEY_VOCAB_DONE_DATE] ?: "")
 			put("last_planned_date", prefs[KEY_LAST_PLANNED_DATE] ?: "")
 			put("wake_date", prefs[KEY_WAKE_DATE] ?: "")
 			put("wake_times", prefs[KEY_WAKE_TIMES] ?: "")
@@ -253,6 +259,7 @@ class SettingsRepository private constructor(private val context: Context) {
 			values["lunch_minute"]?.toIntOrNull()?.let { prefs[KEY_LUNCH_MINUTE] = it }
 			values["dinner_minute"]?.toIntOrNull()?.let { prefs[KEY_DINNER_MINUTE] = it }
 			values["plan_minute"]?.toIntOrNull()?.let { prefs[KEY_PLAN_MINUTE] = it }
+			// 旧版背单词两键：只为 0.5.0 之前的备份保留接收（新备份已不再导出它们）
 			values["vocab_package"]?.let { prefs[KEY_VOCAB_PACKAGE] = it }
 			values["vocab_done_date"]?.let { prefs[KEY_VOCAB_DONE_DATE] = it }
 			values["last_planned_date"]?.let { prefs[KEY_LAST_PLANNED_DATE] = it }
@@ -281,6 +288,7 @@ class SettingsRepository private constructor(private val context: Context) {
 		private val KEY_LAST_BACKUP_AT = longPreferencesKey("last_backup_at")
 		private val KEY_NEXT_AUTO_BACKUP = longPreferencesKey("next_auto_backup")
 		private val KEY_ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
+		private val KEY_ROUTINE_SEEDED = booleanPreferencesKey("routine_seeded")
 		// AI 接口（0.4.0）：全部刻意不入 backupSettings/restoreSettings——
 		// Key 属敏感信息不随备份导出（安全红线）；水位线与错误文本属运行痕迹，恢复后按新环境重建
 		private val KEY_AI_BASE_URL = stringPreferencesKey("ai_base_url")

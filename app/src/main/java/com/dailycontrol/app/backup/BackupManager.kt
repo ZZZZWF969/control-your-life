@@ -10,12 +10,14 @@ import com.dailycontrol.app.data.entity.DietRecord
 import com.dailycontrol.app.data.entity.ExerciseRecord
 import com.dailycontrol.app.data.entity.MealType
 import com.dailycontrol.app.data.entity.NutrientItem
+import com.dailycontrol.app.data.entity.RoutineSlot
+import com.dailycontrol.app.data.entity.RoutineTask
 import com.dailycontrol.app.data.entity.TodoTask
 import com.dailycontrol.app.data.settings.SettingsRepository
 import com.dailycontrol.app.schedule.DailyPlanner
 import com.dailycontrol.app.schedule.ReminderReason
 import com.dailycontrol.app.schedule.ReminderScheduler
-import com.dailycontrol.app.schedule.VocabPlanner
+import com.dailycontrol.app.schedule.RoutinePlanner
 import com.dailycontrol.app.schedule.WakePlanner
 import kotlinx.coroutines.flow.first
 import org.json.JSONArray
@@ -25,7 +27,7 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
 // 备份与恢复的唯一入口（2026-10-18 数据存储策略批次）：
-// 导出 = 四张表全量 + 设置快照 → 单个 JSON 纯文本（带格式版本号，记事本可开可自检）
+// 导出 = 六张表全量 + 设置快照 → 单个 JSON 纯文本（带格式版本号，记事本可开可自检）
 // 恢复 = 校验 → 自动先存「恢复前快照」→ 整体替换 → 重排全部提醒
 // 自动备份 = 每周到点经 MediaStore 写入系统「下载」目录（卸载应用也不会被删），滚动保留最近若干份
 // 层次说明：本文件协调 data 层与 schedule 层，故独立成 backup/ 包，不塞进任何一层
@@ -54,6 +56,8 @@ object BackupManager {
 		data.put("nutrientItems", JSONArray(db.nutrientItemDao().getAllOnce().map { nutrientToJson(it) }))
 		data.put("exerciseRecords", JSONArray(db.exerciseRecordDao().getAllOnce().map { exerciseToJson(it) }))
 		data.put("todoTasks", JSONArray(db.todoTaskDao().getAllOnce().map { todoToJson(it) }))
+		data.put("routineTasks", JSONArray(db.routineDao().getAllTasks().map { routineTaskToJson(it) }))
+		data.put("routineSlots", JSONArray(db.routineDao().getAllSlots().map { routineSlotToJson(it) }))
 		root.put("data", data)
 		root.put("settings", JSONObject(SettingsRepository.get(context).backupSettings()))
 		return root.toString(2)
@@ -225,6 +229,13 @@ object BackupManager {
 			val nutrients = data.optJSONArray("nutrientItems")?.toRecordList { nutrientFromJson(it) } ?: emptyList()
 			val exercises = data.optJSONArray("exerciseRecords")?.toRecordList { exerciseFromJson(it) } ?: emptyList()
 			val todos = data.optJSONArray("todoTasks")?.toRecordList { todoFromJson(it) } ?: emptyList()
+			// 每日固定任务两表（0.5.0 起新增）：旧备份没有这两个键，用 hasRoutineData 记下来，
+			// 恢复时据此决定是否动任务表（旧备份不该把现有任务清空）
+			val hasRoutineData = data.has("routineTasks")
+			val routineTasks = data.optJSONArray("routineTasks")?.toRecordList { routineTaskFromJson(it) }
+				?: emptyList()
+			val routineSlots = data.optJSONArray("routineSlots")?.toRecordList { routineSlotFromJson(it) }
+				?: emptyList()
 			val settings = HashMap<String, String>()
 			root.optJSONObject("settings")?.let { obj ->
 				obj.keys().forEach { key -> settings[key] = obj.optString(key) }
@@ -236,6 +247,9 @@ object BackupManager {
 				nutrientItems = nutrients,
 				exerciseRecords = exercises,
 				todoTasks = todos,
+				routineTasks = routineTasks,
+				routineSlots = routineSlots,
+				hasRoutineData = hasRoutineData,
 				settings = settings
 			)
 		} catch (e: JSONException) {
@@ -257,13 +271,20 @@ object BackupManager {
 			db.nutrientItemDao().insertAll(summary.nutrientItems)
 			db.exerciseRecordDao().insertAll(summary.exerciseRecords)
 			db.todoTaskDao().insertAll(summary.todoTasks)
+			// 每日固定任务：只有备份自带这两张表时才整体替换；0.5.0 之前的旧备份没有它们，现有任务原样保留
+			if (summary.hasRoutineData) {
+				db.routineDao().clearSlots()
+				db.routineDao().clearTasks()
+				db.routineDao().insertTasks(summary.routineTasks)
+				db.routineDao().insertSlots(summary.routineSlots)
+			}
 		}
 		SettingsRepository.get(context).restoreSettings(summary.settings)
-		// 恢复的数据可能改变各类提醒的依据：五类全部重排
+		// 恢复的数据可能改变各类提醒的依据：全部重排
 		DailyPlanner.rescheduleMeals(context)
 		DailyPlanner.reschedulePlan(context)
 		DailyPlanner.rescheduleTodoTasks(context)
-		VocabPlanner.reschedule(context)
+		RoutinePlanner.rescheduleAll(context)
 		WakePlanner.rescheduleFromStore(context)
 	}
 
@@ -280,15 +301,18 @@ object BackupManager {
 }
 
 // 恢复预览：解析结果一次性携带（界面弹确认框展示条数，确认后原样交给 restore）
-data class BackupSummary(
-	val exportedAt: Long,
-	val appVersion: String,
-	val dietRecords: List<DietRecord>,
-	val nutrientItems: List<NutrientItem>,
-	val exerciseRecords: List<ExerciseRecord>,
-	val todoTasks: List<TodoTask>,
-	val settings: Map<String, String>
-)
+	data class BackupSummary(
+		val exportedAt: Long,
+		val appVersion: String,
+		val dietRecords: List<DietRecord>,
+		val nutrientItems: List<NutrientItem>,
+		val exerciseRecords: List<ExerciseRecord>,
+		val todoTasks: List<TodoTask>,
+		val routineTasks: List<RoutineTask>,
+		val routineSlots: List<RoutineSlot>,
+		val hasRoutineData: Boolean, // 备份是否自带每日固定任务两表（0.5.0 之前的旧备份为 false）
+		val settings: Map<String, String>
+	)
 
 // 备份文件无法识别/不兼容时抛出，由界面转成用户可读的提示
 class BackupFormatException(message: String) : Exception(message)
@@ -389,5 +413,55 @@ private fun todoFromJson(obj: JSONObject): TodoTask {
 		remindAheadMinutes = obj.optInt("remindAheadMinutes", 15),
 		done = obj.optBoolean("done", false),
 		createdAt = obj.optLong("createdAt", 0L)
+	)
+}
+
+// ---------- 每日固定任务（0.5.0）：任务表与提醒时刻表 ----------
+
+private fun routineTaskToJson(task: RoutineTask): JSONObject {
+	return JSONObject()
+		.put("id", task.id)
+		.put("title", task.title)
+		.put("targetPackage", task.targetPackage ?: JSONObject.NULL)
+		.put("linkKind", task.linkKind)
+		.put("linkDietJson", task.linkDietJson ?: JSONObject.NULL)
+		.put("linkExerciseJson", task.linkExerciseJson ?: JSONObject.NULL)
+		.put("createdAt", task.createdAt)
+}
+
+private fun routineTaskFromJson(obj: JSONObject): RoutineTask {
+	return RoutineTask(
+		id = obj.optLong("id", 0L),
+		title = obj.optString("title", ""),
+		targetPackage = if (obj.isNull("targetPackage")) null else obj.optString("targetPackage"),
+		linkKind = obj.optString("linkKind", RoutineTask.LINK_NONE),
+		linkDietJson = if (obj.isNull("linkDietJson")) null else obj.optString("linkDietJson"),
+		linkExerciseJson = if (obj.isNull("linkExerciseJson")) null else obj.optString("linkExerciseJson"),
+		createdAt = obj.optLong("createdAt", 0L)
+	)
+}
+
+private fun routineSlotToJson(slot: RoutineSlot): JSONObject {
+	return JSONObject()
+		.put("id", slot.id)
+		.put("taskId", slot.taskId)
+		.put("remindMode", slot.remindMode)
+		.put("remindMinute", slot.remindMinute)
+		.put("loopIntervalMinutes", slot.loopIntervalMinutes)
+		.put("loopEndMinute", slot.loopEndMinute)
+		.put("lastDoneAt", slot.lastDoneAt)
+		.put("lastLinkedRecordId", slot.lastLinkedRecordId ?: JSONObject.NULL)
+}
+
+private fun routineSlotFromJson(obj: JSONObject): RoutineSlot {
+	return RoutineSlot(
+		id = obj.optLong("id", 0L),
+		taskId = obj.optLong("taskId", 0L),
+		remindMode = obj.optString("remindMode", RoutineSlot.MODE_ONCE),
+		remindMinute = obj.optInt("remindMinute", 0),
+		loopIntervalMinutes = obj.optInt("loopIntervalMinutes", 0),
+		loopEndMinute = obj.optInt("loopEndMinute", 0),
+		lastDoneAt = obj.optLong("lastDoneAt", 0L),
+		lastLinkedRecordId = if (obj.isNull("lastLinkedRecordId")) null else obj.optLong("lastLinkedRecordId", 0L)
 	)
 }

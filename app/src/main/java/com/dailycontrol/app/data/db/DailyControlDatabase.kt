@@ -10,17 +10,29 @@ import com.dailycontrol.app.data.dao.AiReportDao
 import com.dailycontrol.app.data.dao.DietRecordDao
 import com.dailycontrol.app.data.dao.ExerciseRecordDao
 import com.dailycontrol.app.data.dao.NutrientItemDao
+import com.dailycontrol.app.data.dao.RoutineDao
 import com.dailycontrol.app.data.dao.TodoTaskDao
 import com.dailycontrol.app.data.entity.AiReport
 import com.dailycontrol.app.data.entity.DietRecord
 import com.dailycontrol.app.data.entity.ExerciseRecord
 import com.dailycontrol.app.data.entity.NutrientItem
+import com.dailycontrol.app.data.entity.RoutineSlot
+import com.dailycontrol.app.data.entity.RoutineTask
 import com.dailycontrol.app.data.entity.TodoTask
 
-// Room 数据库：饮食记录（含营养素明细子表）、运动记录、待办任务、AI 报告，后续阶段在此追加新表并递增 version
+// Room 数据库：饮食记录（含营养素明细子表）、运动记录、待办任务、AI 报告、每日固定任务（含提醒时刻子表），
+// 后续阶段在此追加新表并递增 version
 @Database(
-	entities = [DietRecord::class, ExerciseRecord::class, NutrientItem::class, TodoTask::class, AiReport::class],
-	version = 7,
+	entities = [
+		DietRecord::class,
+		ExerciseRecord::class,
+		NutrientItem::class,
+		TodoTask::class,
+		AiReport::class,
+		RoutineTask::class,
+		RoutineSlot::class
+	],
+	version = 8,
 	exportSchema = true
 )
 abstract class DailyControlDatabase : RoomDatabase() {
@@ -34,6 +46,8 @@ abstract class DailyControlDatabase : RoomDatabase() {
 	abstract fun todoTaskDao(): TodoTaskDao
 
 	abstract fun aiReportDao(): AiReportDao
+
+	abstract fun routineDao(): RoutineDao
 
 	companion object {
 		// 1→2：饮食记录新增「重量/容量」与「营养素明细」两列（零食与营养品需要）
@@ -121,6 +135,37 @@ abstract class DailyControlDatabase : RoomDatabase() {
 			}
 		}
 
+		// 7→8：新增每日固定任务两表（0.5.0）。建表 SQL 与 Room 导出的 8.json 逐字一致
+		//（含外键级联与索引），否则运行时校验失败
+		private val MIGRATION_7_8 = object : Migration(7, 8) {
+			override fun migrate(db: SupportSQLiteDatabase) {
+				db.execSQL(
+					"CREATE TABLE IF NOT EXISTS `routine_task` (" +
+						"`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+						"`title` TEXT NOT NULL, " +
+						"`targetPackage` TEXT, " +
+						"`linkKind` TEXT NOT NULL, " +
+						"`linkDietJson` TEXT, " +
+						"`linkExerciseJson` TEXT, " +
+						"`createdAt` INTEGER NOT NULL)"
+				)
+				db.execSQL(
+					"CREATE TABLE IF NOT EXISTS `routine_slot` (" +
+						"`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+						"`taskId` INTEGER NOT NULL, " +
+						"`remindMode` TEXT NOT NULL, " +
+						"`remindMinute` INTEGER NOT NULL, " +
+						"`loopIntervalMinutes` INTEGER NOT NULL, " +
+						"`loopEndMinute` INTEGER NOT NULL, " +
+						"`lastDoneAt` INTEGER NOT NULL, " +
+						"`lastLinkedRecordId` INTEGER, " +
+						"FOREIGN KEY(`taskId`) REFERENCES `routine_task`(`id`) " +
+						"ON UPDATE NO ACTION ON DELETE CASCADE )"
+				)
+				db.execSQL("CREATE INDEX IF NOT EXISTS `index_routine_slot_taskId` ON `routine_slot` (`taskId`)")
+			}
+		}
+
 		// 单例入口：全应用共享同一个数据库连接，避免重复打开的开销与竞争
 		@Volatile
 		private var instance: DailyControlDatabase? = null
@@ -132,7 +177,8 @@ abstract class DailyControlDatabase : RoomDatabase() {
 					DailyControlDatabase::class.java,
 					"daily_control.db"
 				).addMigrations(
-					MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7
+					MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7,
+					MIGRATION_7_8
 				).build().also { instance = it }
 			}
 		}

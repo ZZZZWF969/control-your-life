@@ -2,7 +2,8 @@
 	<string name="app_name">每日掌控</string>
 	<string name="channel_general_name">常规提醒</string>
 	<string name="channel_meal_name">三餐询问</string>
-	<string name="channel_word_name">背单词</string>
+	<!-- 每日固定任务渠道：ID 沿用旧背单词渠道（保住用户已开的悬浮/锁屏开关），只改显示名 -->
+	<string name="channel_routine_name">每日任务</string>
 	<string name="channel_plan_name">晚间规划</string>
 	<string name="channel_todo_name">待办提醒</string>
 
@@ -128,7 +129,9 @@
 	<string name="backup_kind_backup">备份</string>
 	<string name="backup_kind_snapshot">恢复前快照</string>
 	<string name="backup_entry_summary">%1$d 饮食 · %2$d 运动 · %3$d 待办</string>
-	<string name="backup_restore_confirm_text">备份导出于 %1$s。\n\n将导入：%2$d 条饮食（含 %3$d 行营养素）、%4$d 条运动、%5$d 条待办。\n\n当前数据将被整体替换；已自动在下载目录保存恢复前快照，恢复错了可退回。</string>
+	<string name="backup_entry_summary_routine">%1$d 饮食 · %2$d 运动 · %3$d 待办 · %4$d 固定任务</string>
+	<string name="backup_restore_confirm_text">备份导出于 %1$s。\n\n将导入：%2$d 条饮食（含 %3$d 行营养素）、%4$d 条运动、%5$d 条待办、%6$d 个每日固定任务（共 %7$d 个提醒时刻）。\n\n当前数据将被整体替换；已自动在下载目录保存恢复前快照，恢复错了可退回。</string>
+	<string name="backup_restore_confirm_text_legacy">备份导出于 %1$s。\n\n将导入：%2$d 条饮食（含 %3$d 行营养素）、%4$d 条运动、%5$d 条待办。\n\n这份备份来自旧版本，不含每日固定任务；你现有的固定任务会原样保留。\n\n当前数据将被整体替换；已自动在下载目录保存恢复前快照，恢复错了可退回。</string>
 	<string name="restore_done">恢复完成，数据已回填</string>
 	<string name="settings_create_test_todo">创建三分钟后的测试待办</string>
 	<string name="test_todo_scheduled">测试待办已排程，3 分钟后提醒</string>
@@ -150,14 +153,29 @@
 	<string name="placeholder_record_desc">饮食与运动的手动记录入口（第二阶段实现）</string>
 
 	<!-- 今日页（2026-10-19 页面整合：提醒页职责并入） -->
-	<string name="vocab_notify_title">该背单词啦</string>
-	<string name="vocab_notify_text">背完回到应用点「今日已背」，今天的提醒就到此为止</string>
-	<string name="vocab_action_done">今日已背</string>
-	<string name="vocab_action_go">去背单词</string>
-	<string name="settings_simulate_vocab">30 秒后模拟背单词提醒</string>
-	<string name="sim_vocab_scheduled">已排程，30 秒后模拟触发（走真实循环逻辑）</string>
+
+	<!-- 每日固定任务（0.5.0：取代写死的背单词；通知文案里的 %1$s 是任务名） -->
+	<string name="today_section_routine">每日固定任务</string>
+	<string name="today_routine_empty">还没有每日固定任务</string>
+	<string name="routine_default_vocab_title">背单词</string>
+	<string name="routine_status_undone">今天还没%1$s</string>
+	<string name="routine_status_done">今天已%1$s ✓</string>
+	<string name="routine_slot_undone">还没完成</string>
+	<string name="routine_slot_done">已完成 ✓</string>
+	<string name="routine_action_done">已完成</string>
+	<string name="routine_action_undo">取消完成</string>
+	<string name="routine_action_go">去%1$s</string>
+	<string name="routine_undo_confirm_title">取消完成</string>
+	<string name="routine_undo_text">把这个时刻恢复为未完成，今天的提醒会继续。</string>
+	<string name="routine_undo_text_linked">把这个时刻恢复为未完成，今天的提醒会继续；打卡时自动记入的那条记录会一并删除。</string>
+	<string name="routine_notify_title">该%1$s啦</string>
+	<string name="routine_notify_text_loop">做完回到应用点「已完成」，今天的提醒就到此为止</string>
+	<string name="routine_notify_text_once">做完回到应用点「已完成」</string>
+	<string name="routine_notify_text_linked">，会自动帮你记一笔</string>
 	<string name="settings_simulate_plan">30 秒后模拟晚间规划提醒</string>
 	<string name="sim_plan_scheduled">已排程，30 秒后模拟触发（未规划会收到通知）</string>
+	<string name="settings_simulate_routine">30 秒后模拟固定任务提醒</string>
+	<string name="sim_routine_scheduled">已排程，30 秒后触发（走真实通知逻辑，不改动完成状态）</string>
 	<string name="channel_wake_name">起床闹铃（震动）</string>
 	<string name="wake_notify_title">该起床啦</string>
 	<string name="wake_notify_text">第 %1$d 声（共 %2$d 声）</string>
@@ -223,8 +241,6 @@
 	<string name="today_section_todo">今日待办</string>
 	<string name="today_empty_hint">今天还没有记录，点右下角「记一笔」开始</string>
 	<string name="today_view_all">查看全部（%1$d 条）</string>
-	<string name="today_vocab_undone">今天还没背单词</string>
-	<string name="today_vocab_done">今天已背单词 ✓</string>
 	<string name="today_todo_empty">今天没有待办，可以提前去规划</string>
 	<string name="placeholder_ai_desc">AI 生活建议与每日报告（第四阶段实现）</string>
 
@@ -240,15 +256,15 @@
 
 	<!-- 首启权限引导向导（2026-10-19 批次4） -->
 	<string name="onboarding_title">首次设置</string>
-	<string name="onboarding_welcome_text">欢迎来到「每日掌控」。\n\n它会看着你好好吃饭、好好运动，饭点后提醒你记录三餐，晚上提醒你规划明天，白天循环提醒背单词——像一个不动声色的生活管家。\n\n要让它尽责，先花一分钟完成接下来的几项系统授权。</string>
-	<string name="onboarding_notify_text">应用靠通知提醒你：三餐询问、待办、背单词循环、起床震动。\n\n安卓 13 起需要手动授权「通知」权限，不授权则所有提醒静默。</string>
+	<string name="onboarding_welcome_text">欢迎来到「每日掌控」。\n\n它会看着你好好吃饭、好好运动，饭点后提醒你记录三餐，晚上提醒你规划明天，白天按你定的时间提醒每天的固定任务（比如背单词、吃营养保健品）——像一个不动声色的生活管家。\n\n要让它尽责，先花一分钟完成接下来的几项系统授权。</string>
+	<string name="onboarding_notify_text">应用靠通知提醒你：三餐询问、待办、每日固定任务、起床震动。\n\n安卓 13 起需要手动授权「通知」权限，不授权则所有提醒静默。</string>
 	<string name="onboarding_notify_action">立即授权</string>
 	<string name="onboarding_notify_done">通知权限已开启 ✓</string>
 	<string name="onboarding_exact_text">提醒要准点（差几分钟都可能误事），需要「精确闹钟」权限。\n\n下一步会跳到系统设置页，找到本应用打开开关后返回即可。</string>
 	<string name="onboarding_exact_action">去系统页授权</string>
 	<string name="onboarding_exact_done">精确闹钟已开启 ✓</string>
 	<string name="onboarding_exact_recheck">重新检测</string>
-	<string name="onboarding_hyperos_text">HyperOS 的默认通知权限只是「能收到」，锁屏与横幅还要逐渠道手动开。\n\n路径：系统设置 → 通知与状态栏 → 通知管理 → 每日掌控，在列表最下方按渠道（三餐询问/背单词/晚间规划/待办提醒/起床闹铃）逐个开启「允许通知 + 悬浮通知 + 锁屏显示」三个开关。\n\n开完后可发条测试通知，亮屏与锁屏各看一眼。</string>
+	<string name="onboarding_hyperos_text">HyperOS 的默认通知权限只是「能收到」，锁屏与横幅还要逐渠道手动开。\n\n路径：系统设置 → 通知与状态栏 → 通知管理 → 每日掌控，在列表最下方按渠道（三餐询问/每日任务/晚间规划/待办提醒/起床闹铃）逐个开启「允许通知 + 悬浮通知 + 锁屏显示」三个开关。\n\n开完后可发条测试通知，亮屏与锁屏各看一眼。</string>
 	<string name="onboarding_hyperos_action">去应用通知设置</string>
 	<string name="onboarding_hyperos_test">发条测试通知自查</string>
 	<string name="onboarding_battery_text">最后一步（可选但强烈建议）：HyperOS 会冻结「受限」应用的定时提醒，导致到点不响。\n\n路径：系统设置 → 应用管理 → 每日掌控 → 省电策略选「无限制」，并在「自启动」页打开开关（不同机型入口略有差异）。</string>

@@ -8,11 +8,13 @@
 
 `WAKE_ID = "channel_wake_v2"` 带版本号的原因：**安卓的渠道行为（声音/震动）在创建后不可修改**，想改只能换 ID 建新渠道。起床渠道初版带闹钟铃声，用户偏好纯震动后只能弃旧建新（v2），旧渠道残留在用户设备上无法删除——这是平台规则，新渠道设计前要想清楚。
 
+`ROUTINE_ID = "channel_word"`（0.5.0）是同一规则的**反向运用**：ID 沿用旧背单词渠道的 `channel_word`，只把显示名改成「每日任务」。渠道 ID 不变，用户在系统设置里为它开过的悬浮/锁屏开关才会保留；而**名称、描述、重要性是可以改的**——启动时用同一 ID 重新注册一次即可（安卓不允许改的只有声音、震动这类行为）。真机（HyperOS）上按渠道逐个开三件套很麻烦，所以宁可留着这个名不副实的 ID。
+
 `AI_ID = "channel_ai"`（0.4.0）注册为 **IMPORTANCE_DEFAULT**（其余业务渠道都是 HIGH）：报告在凌晨 4:00 生成，HIGH 级的声音/横幅会把用户吵醒；DEFAULT 安静落通知栏，早晨查看。
 
 ## Notifier.kt —— 通知发送统一入口
 
-常量区定义了各通知的 **notify id**：同一 id 再发会覆盖旧通知（背单词循环提醒覆盖同一条就是故意的），不同业务的 id 错开（三餐按餐别偏移、待办按任务 id 偏移）。
+常量区定义了各通知的 **notify id**：同一 id 再发会覆盖旧通知，不同业务的 id 错开。固定编号都在 1～9500：三餐 9002 起按餐别偏移、规划 9200、起床 9400、AI 报告 9500。**按自增 id 偏移的两类从十万级起步**：待办 `100000 + 任务 id`、固定任务 `200000 + 时刻 id`——0.5.0 之前待办用 9300 起，id 涨到 100 / 200 时会与起床 9400、AI 报告 9500 同号互相覆盖，已迁出（与提醒编号的教训同源，见 schedule-layer.md）。
 
 每个 `sendXxxNotification` 的共同骨架：检查 `POST_NOTIFICATIONS` 运行时权限（安卓 13+，未授权静默跳过）→ NotificationCompat.Builder 链式拼装 → `NotificationManagerCompat.notify` 发出。
 
@@ -22,9 +24,13 @@
 
 通知点击不是简单打开应用，而是带路由参数（`EXTRA_ROUTE`，如 `record?meal=breakfast`）指向 MainActivity，由 AppRoot 消费后跳到对应页面——点三餐询问直达**该餐的预填表单**。PendingIntent 用 `FLAG_IMMUTABLE`（安全要求）+ `FLAG_UPDATE_CURRENT`（重发覆盖）。
 
-### sendVocabNotification() —— 可选动作按钮
+### sendRoutineNotification() —— 每日固定任务到点提醒（0.5.0，取代背单词专用通知）
 
-背单词通知带「去背单词」动作按钮，但要**包名已配置且设备上装了该应用**才加（`getLaunchIntentForPackage` 拿启动意图，拿不到就不加）。注意：**确认「今日已背」的按钮故意不做在通知上**——产品决策，确认必须进应用完成，防止误触（用户 2026-10-17 确认）。
+标题「该{任务名}啦」，正文按提醒方式说明打卡后的效果（循环：打卡后当天到此为止；只提醒一次：点「已完成」即可），任务配了自动记录再补一句。点击深链到今日页打卡。带「去{任务名}」动作按钮，但要**配了包名且设备上装了该应用**才加（`getLaunchIntentForPackage` 拿启动意图，拿不到就不加）。注意：**「已完成」按钮故意不做在通知上**——产品决策，确认必须进应用完成，防止误触（用户 2026-10-17 确认，0.5.0 沿用）。
+
+`sendRoutineDebugNotification()` 供调试按钮用：与真实到点走同一套构建逻辑（`postRoutineNotification`），但通知编号与动作请求码是独立的一组（`NOTIFY_ID_ROUTINE_DEBUG`），绝不覆盖真实时刻的那一条，也不改完成状态、不续排。
+
+`cancelRoutineNotification(slotId)` 在打卡时撤下对应时刻的提醒；`cancelLegacyNotifications` 撤下升级后可能还挂在通知栏的旧背单词提醒（id 9100）。
 
 ### sendWakeNotification() —— 末声的持续震动
 

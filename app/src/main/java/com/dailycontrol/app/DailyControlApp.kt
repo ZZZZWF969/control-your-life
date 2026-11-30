@@ -5,11 +5,13 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import com.dailycontrol.app.ai.AiReportGenerator
 import com.dailycontrol.app.backup.BackupManager
+import com.dailycontrol.app.data.db.RoutineSeeder
 import com.dailycontrol.app.notify.NotifyChannels
 import com.dailycontrol.app.notify.Notifier
 import com.dailycontrol.app.schedule.AiReportPlanner
 import com.dailycontrol.app.schedule.DailyPlanner
-import com.dailycontrol.app.schedule.VocabPlanner
+import com.dailycontrol.app.schedule.ReminderScheduler
+import com.dailycontrol.app.schedule.RoutinePlanner
 import com.dailycontrol.app.schedule.WakePlanner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,10 +26,15 @@ class DailyControlApp : Application() {
 		createNotificationChannels()
 		// 每次启动都重排每日提醒：自愈机制，覆盖闹钟丢失/时刻变更等异常
 		appScope.launch {
+			// 每日固定任务（0.5.0）：首次升级先把旧版背单词迁入任务表，再参与下面的全量重排；
+			// 顺带撤掉旧编码残留的闹钟与旧背单词通知（覆盖安装后它们仍挂在系统里）
+			RoutineSeeder.seedIfNeeded(this@DailyControlApp)
+			ReminderScheduler.cancelLegacyAlarms(this@DailyControlApp)
+			Notifier.cancelLegacyNotifications(this@DailyControlApp)
 			DailyPlanner.rescheduleMeals(this@DailyControlApp)
 			DailyPlanner.reschedulePlan(this@DailyControlApp)
 			DailyPlanner.rescheduleTodoTasks(this@DailyControlApp)
-			VocabPlanner.reschedule(this@DailyControlApp)
+			RoutinePlanner.rescheduleAll(this@DailyControlApp)
 			WakePlanner.rescheduleFromStore(this@DailyControlApp)
 			BackupManager.ensureScheduledOnStartup(this@DailyControlApp)
 			// AI 报告：重排凌晨 4:00 闹钟，并补做昨日缺失的报告（凌晨关机/闹钟被吞的兜底）
@@ -68,9 +75,11 @@ class DailyControlApp : Application() {
 				getString(R.string.channel_meal_name),
 				NotificationManager.IMPORTANCE_HIGH
 			),
+			// 每日固定任务渠道：ID 沿用旧背单词渠道，名称改为「每日任务」（同一 ID 重新注册即可改名，
+			// 用户已开的悬浮/锁屏开关得以保留）
 			NotificationChannel(
-				NotifyChannels.WORD_ID,
-				getString(R.string.channel_word_name),
+				NotifyChannels.ROUTINE_ID,
+				getString(R.string.channel_routine_name),
 				NotificationManager.IMPORTANCE_HIGH
 			),
 			NotificationChannel(
