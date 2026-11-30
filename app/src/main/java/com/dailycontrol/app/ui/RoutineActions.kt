@@ -122,6 +122,15 @@ object RoutineActions {
 							linkExerciseJson = storedLink.exerciseJson
 						)
 					)
+					// 自动记录的类型变了：已打卡时刻登记的「自动插入的记录」属于旧类型，取消打卡时不能再按新类型
+					// 去删它——否则可能误删一条恰好同号的另一种记录。改为解除登记，那条旧记录留给用户自行处理
+					if (existing.linkKind != storedLink.kind) {
+						db.routineDao().getSlotsOfTask(taskId)
+							.filter { it.lastLinkedRecordId != null }
+							.forEach { slot ->
+								db.routineDao().updateSlot(slot.copy(lastLinkedRecordId = null))
+							}
+					}
 				}
 				taskId
 			}

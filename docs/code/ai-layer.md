@@ -14,7 +14,7 @@ AiDataSummarizer ──近30天统计概要──┐
 DAO 明细查询 ───昨日/缺口/30天明细──┘                                   │
                                                                       ▼
                         AiReport ◄── AiReportParser ◄── 返回正文（JSON）
-                        （Room v5 落库，14 天滚动清理）
+                        （Room 落库，14 天滚动清理）
 ```
 
 ## AiClient.kt —— OpenAI 兼容 HTTP 客户端

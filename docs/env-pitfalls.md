@@ -2,7 +2,7 @@
 
 > 记录开发/交付过程中踩过的**非代码类**环境坑与规避方法。
 > 这些问题不属于工程技术问题，但会直接污染验收体验；踩到新坑必须追加。
-> 更新时间：2026-10-19
+> 更新时间：2026-11-29（0.5.0 开发期追加 #28～#35）
 
 ## 1. 模拟器 Quickboot 快照回滚（★ 最高危）
 
@@ -158,4 +158,50 @@
 - **症状**：`wsl bash -c 'bash -c "exit 1"; echo $?'` 之类的嵌套调用拿到错误退出码（明明内层退出 1 却显示 0）；含 `$?` 的 -c 字符串在错误的层级被展开；MSYS 还会把以 / 开头的参数改写成 `C:/Program Files/Git/...`（同第 2 条路径改写家族）。
 - **原因**：`wsl bash -c "..."` 的参数经「Git Bash argv → Windows 命令行 → wsl.exe → Linux」多轮拆装，内层双引号可能丢失、`$?` 可能在中间层提前展开。
 - **规避**：验证 WSL 内命令的真实退出码，不要用 `-c` 内嵌 `$?`——写个临时脚本文件（LF 行尾）在里面把 `rc=$?` 落地到结果文件，外面 `MSYS_NO_PATHCONV=1 wsl bash /mnt/c/.../脚本.sh` 执行后读文件。
+
+## 28. Play 版镜像不能 `adb root`，但可以用 `cmd alarm set-time` 拨系统时钟（2026-11-29 ★ 测「跨天」利器）
+
+- **需求**：验证「第二天打卡状态自动重置」「到点再次提醒」需要把系统时间拨到次日；现有 AVD 是 Google Play 镜像，`adb root` 不可用。
+- **做法**：先 `adb shell settings put global auto_time 0` 关掉自动对时，再 `adb shell cmd alarm set-time <epoch 毫秒>`。shell 身份有权限，无需 root。
+- **踩过的坑**：参数单位是**毫秒**。`date +%s` 给的是秒，直接用会把时钟拨到 1970 年（实测中招一次，重新按毫秒设回即可，无后遗症）。
+- **连带现象**：拨快后，错过的一批 RTC 闹钟会在同一秒集中补触发（三餐 / 规划 / AI 报告等），属系统预期行为；只关心某一条时按 logcat 的 `fired requestCode=` 区分。测试后记得把时间设回（`auto_time` 重新置 1）。
+
+## 29. `python -I` 会忽略 UTF-8 环境变量，中文匹配全部落空（2026-11-29）
+
+- **症状**：`python -I -c "…"` 读 adb 输出再按中文查找，全部 NOT FOUND；而把文本打印出来却看似正常。
+- **原因**：本机环境设了 `PYTHONUTF8=1` 与 `PYTHONIOENCODING=utf-8`，但 `-I`（隔离模式）会忽略这些变量，stdin / stdout 退回 GBK。打印「看似正常」是 GBK 解码再编码把字节原样还原了，匹配却是对不上的。
+- **规避**：带 `-I` 时显式 `sys.stdin.buffer.read().decode('utf-8')`，打印前 `sys.stdout.reconfigure(encoding='utf-8')`。现有的 `script/auto-oper/ui.py` 不带 `-I`，不受影响。
+
+## 30. 只拉 `daily_control.db` 看不到最近写入的数据（2026-11-29）
+
+- **症状**：`run-as … cat databases/daily_control.db` 拉下来的库查不到刚保存的记录，容易误判「没存上」。
+- **原因**：Room 默认 WAL 模式，新写入先落在 `daily_control.db-wal`，主文件要等检查点才更新。
+- **规避**：把 `-wal` 文件一并拉到本地同一目录、同一主文件名，再用 sqlite 打开。
+
+## 31. 开机广播比 `sys.boot_completed` 晚到，查闹钟别太早（2026-11-29）
+
+- **症状**：`getprop sys.boot_completed` 返回 1 后立刻 `dumpsys alarm`，本应用的闹钟是空的，误判开机自愈失效。
+- **原因**：`BOOT_COMPLETED` 在 boot_completed 之后 3～30 秒才送达（logcat 搜 `BOOT_COMPLETED_BROADCAST_COMPLETION` 可看到确切时刻）。
+- **规避**：boot_completed 之后再等 30～60 秒查，并用 `pidof` 确认应用进程是开机广播拉起的——期间不要手动打开应用，否则验的就成了启动自愈。
+
+## 32. `dumpsys alarm` 看不到 requestCode（2026-11-29）
+
+- **说明**：dumpsys 只给触发时刻与 PendingIntent 的内部标识，不显示请求码；`dumpsys activity intents` 里也没有。
+- **规避**：验证编码段靠两条——logcat 的 `ReminderReceiver: fired requestCode=…`（真实到点或调试按钮触发），以及用触发时刻反推是哪一条闹钟。
+
+## 33. 输入法弹着时按坐标点按，点到的可能是键盘（2026-11-29）
+
+- **症状**：`input text` 之后按 dump 给的坐标去点下一个输入框，结果往当前框里插入了表情或字母——点到了 GBoard 的表情建议条或按键。
+- **原因**：键盘弹出后底部弹层会重排，dump 里的坐标落在键盘下面。
+- **规避**：输完先收键盘、重新 dump 再点。收键盘用 BACK 之前先看 `dumpsys input_method | grep mInputShown`——键盘本来没弹时按 BACK 会直接关掉当前弹层 / 页面（草稿全丢，实测两次）。
+
+## 34. 滚轮时间选择器的自动化操作参数（2026-11-29）
+
+- 1080×2400 / 420dpi 下：行距 126px，小时列中心 x≈346、分钟列 x≈734，中心行 y≈1195。
+- 慢速拖动（900ms）每 504px = 4 行，松手自动吸附到整行；分针拖 30 行即 7 次 4 行 + 1 次 2 行（252px）。拖完 dump 确认中心行的值再点「确定」。
+
+## 35. 写自动化辅助脚本被安全扫描拦截（2026-11-29）
+
+- **症状**：用写文件工具新建一个「把命令行入参转发给 adb」的 Python 小脚本，被 Mimosa 判为命令注入 / 路径穿越（高危），写入被拦——即使改成参数列表、加了白名单校验仍被拦。
+- **处理**：不硬闯。改用现有的 `script/auto-oper/ui.py`（按文本定位点按）＋ shell 里直接调 adb（路径、坐标都直接写在命令里，不经脚本参数转发）；截图用 shell 重定向 `exec-out screencap -p > 文件`。
 
