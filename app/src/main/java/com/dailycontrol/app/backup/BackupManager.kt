@@ -8,6 +8,7 @@ import androidx.room.withTransaction
 import com.dailycontrol.app.data.db.DailyControlDatabase
 import com.dailycontrol.app.data.entity.DietRecord
 import com.dailycontrol.app.data.entity.ExerciseRecord
+import com.dailycontrol.app.data.entity.MealType
 import com.dailycontrol.app.data.entity.NutrientItem
 import com.dailycontrol.app.data.entity.TodoTask
 import com.dailycontrol.app.data.settings.SettingsRepository
@@ -304,18 +305,27 @@ private fun dietToJson(record: DietRecord): JSONObject {
 		.put("recordedAt", record.recordedAt)
 		.put("weightText", record.weightText ?: JSONObject.NULL)
 		.put("nutrientText", record.nutrientText ?: JSONObject.NULL)
+		.put("isPackaged", record.isPackaged)
 }
 
 private fun dietFromJson(obj: JSONObject): DietRecord {
+	val mealType = obj.optString("mealType", "snack")
+	val weightText = if (obj.isNull("weightText")) null else obj.optString("weightText")
 	return DietRecord(
 		id = obj.optLong("id", 0L),
-		mealType = obj.optString("mealType", "snack"),
+		mealType = mealType,
 		foodText = obj.optString("foodText", ""),
 		portionText = obj.optString("portionText", ""),
 		eatenAt = obj.optLong("eatenAt", 0L),
 		recordedAt = obj.optLong("recordedAt", 0L),
-		weightText = if (obj.isNull("weightText")) null else obj.optString("weightText"),
-		nutrientText = if (obj.isNull("nutrientText")) null else obj.optString("nutrientText")
+		weightText = weightText,
+		nutrientText = if (obj.isNull("nutrientText")) null else obj.optString("nutrientText"),
+		// 0.5.0 之前的备份没有该字段：按 v6→v7 迁移的同一条规则推断——填了重量或容量的零食记为包装
+		isPackaged = if (obj.has("isPackaged")) {
+			obj.optBoolean("isPackaged", false)
+		} else {
+			mealType == MealType.SNACK.storageName && !weightText.isNullOrBlank()
+		}
 	)
 }
 

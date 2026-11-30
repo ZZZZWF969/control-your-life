@@ -90,10 +90,14 @@ fun DietRecordCard(
 				Text(
 					text = buildString {
 						append(stringResource(mealType.labelRes))
-						// 三餐显示饭量档位；零食/营养品显示重量或容量
-						if (mealType == MealType.SNACK || mealType == MealType.SUPPLEMENT) {
+						// 包装食品加「包装」字样；营养品恒按重量记，不带该标记
+						if (record.isPackaged && mealType != MealType.SUPPLEMENT) {
+							append(" · ").append(stringResource(R.string.diet_tag_packaged))
+						}
+						// 营养品与包装食品显示重量或容量；非包装显示饭量档位（旧零食记录没有饭量则不留空段）
+						if (mealType == MealType.SUPPLEMENT || record.isPackaged) {
 							record.weightText?.takeIf { it.isNotBlank() }?.let { append(" · ").append(it) }
-						} else {
+						} else if (record.portionText.isNotBlank()) {
 							append(" · ").append(record.portionText)
 						}
 						append(" · ").append(TimeUtil.formatTime(record.eatenAt))

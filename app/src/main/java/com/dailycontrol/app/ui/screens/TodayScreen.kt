@@ -450,7 +450,14 @@ private fun TodayDietRow(item: DietRecordWithItems, onClick: () -> Unit) {
 				overflow = TextOverflow.Ellipsis
 			)
 			Text(
-				text = stringResource(mealType.labelRes) + " · " + TimeUtil.formatTime(record.eatenAt),
+				text = stringResource(mealType.labelRes) +
+					// 包装食品加「包装」字样，与记录页卡片一致
+					(if (record.isPackaged && mealType != MealType.SUPPLEMENT) {
+						" · " + stringResource(R.string.diet_tag_packaged)
+					} else {
+						""
+					}) +
+					" · " + TimeUtil.formatTime(record.eatenAt),
 				style = MaterialTheme.typography.bodySmall,
 				color = MaterialTheme.colorScheme.onSurfaceVariant
 			)

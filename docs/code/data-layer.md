@@ -19,10 +19,11 @@ data/
 
 ### DietRecord.kt（`diet_record` 表）
 
-一行 = 一次进食（正餐 / 零食 / 营养品）。字段带注释说明用途，两点设计：
+一行 = 一次进食（正餐 / 零食 / 营养品）。字段带注释说明用途，三点设计：
 
 - `mealType` 存字符串而不是枚举：数据库层保持「哑存储」，枚举转换在界面层做（见 MealType）
-- `weightText` / `nutrientText` 可空：只有零食/营养品才填；`nutrientText` 是旧版自由文本字段，结构化后被 nutrient_item 子表取代，保留作兼容展示
+- `weightText` / `nutrientText` 可空：`weightText` 是包装食品的净含量或营养品的重量/容量；`nutrientText` 是旧版自由文本字段，结构化后被 nutrient_item 子表取代，保留作兼容展示
+- `isPackaged`（0.5.0，默认否）：是否包装食品，正餐与零食通用——包装按净含量记（`weightText`），非包装按饭量记（`portionText` 少/适中/多），两者互斥；营养品不参与该标记。它同时是将来 NRV 营养成分表（挂在饮食记录下的子表）的挂点，届时不必再改本表。列声明了 `@ColumnInfo(defaultValue = "0")`，必须与 v6→v7 迁移 SQL 里的 `DEFAULT 0` 一致，否则 Room 校验会判定迁移不完整
 
 ### NutrientItem.kt（`nutrient_item` 表）
 
@@ -100,8 +101,9 @@ DAO（Data Access Object）只声明方法签名 + SQL 注解，实现由 Room �
 
 ## db/DailyControlDatabase.kt —— 单例与迁移
 
-- `@Database(... version = 6, exportSchema = true)`：版本号每次改表结构必须 +1，同时**必须**补一段 `Migration`，否则老用户升级直接崩（Room 校验版本差没有迁移路径就抛异常）。`exportSchema = true` 会把每版表结构快照存进 `app/schemas/`，升级时可 diff 对比
-- 五段迁移（1→2 加列、2→3 建子表、3→4 建待办表、4→5 建 ai_report 报告表、5→6 报告表加 answersJson 列）都直接写 SQL——迁移 SQL 必须与 Room 期望的表结构**严格一致**（含外键、索引、NOT NULL），否则运行时校验失败
+- `@Database(... version = 7, exportSchema = true)`：版本号每次改表结构必须 +1，同时**必须**补一段 `Migration`，否则老用户升级直接崩（Room 校验版本差没有迁移路径就抛异常）。`exportSchema = true` 会把每版表结构快照存进 `app/schemas/`，升级时可 diff 对比
+- 六段迁移（1→2 加列、2→3 建子表、3→4 建待办表、4→5 建 ai_report 报告表、5→6 报告表加 answersJson 列、6→7 饮食记录加 isPackaged 列并回填）都直接写 SQL——迁移 SQL 必须与 Room 期望的表结构**严格一致**（含外键、索引、NOT NULL、DEFAULT），否则运行时校验失败
+- 6→7 的回填规则：旧版只有零食能填重量，其中填了重量或容量的零食记为包装（有据可依才标），其余保持非包装。备份恢复旧格式文件时沿用同一条推断规则（见 `BackupManager.dietFromJson`），两处行为一致
 - `get(context)` 是双重检查锁定单例：全应用共享一个数据库连接。`@Volatile` 保证多线程读到的是已构造完成的对象
 
 ## settings/ —— DataStore 设置仓库

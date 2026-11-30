@@ -20,7 +20,7 @@ import com.dailycontrol.app.data.entity.TodoTask
 // Room 数据库：饮食记录（含营养素明细子表）、运动记录、待办任务、AI 报告，后续阶段在此追加新表并递增 version
 @Database(
 	entities = [DietRecord::class, ExerciseRecord::class, NutrientItem::class, TodoTask::class, AiReport::class],
-	version = 6,
+	version = 7,
 	exportSchema = true
 )
 abstract class DailyControlDatabase : RoomDatabase() {
@@ -108,6 +108,19 @@ abstract class DailyControlDatabase : RoomDatabase() {
 			}
 		}
 
+		// 6→7：饮食记录新增「是否包装」标记（0.5.0：正餐也能按净含量记包装食品）。
+		// NOT NULL 的新列必须带默认值，与实体 @ColumnInfo(defaultValue = "0") 严格一致；
+		// 回填：旧版只有零食/营养品能填重量，其中填了重量或容量的零食记为包装（有据可依），其余保持非包装
+		private val MIGRATION_6_7 = object : Migration(6, 7) {
+			override fun migrate(db: SupportSQLiteDatabase) {
+				db.execSQL("ALTER TABLE diet_record ADD COLUMN isPackaged INTEGER NOT NULL DEFAULT 0")
+				db.execSQL(
+					"UPDATE diet_record SET isPackaged = 1 " +
+						"WHERE mealType = 'snack' AND weightText IS NOT NULL AND TRIM(weightText) <> ''"
+				)
+			}
+		}
+
 		// 单例入口：全应用共享同一个数据库连接，避免重复打开的开销与竞争
 		@Volatile
 		private var instance: DailyControlDatabase? = null
@@ -118,7 +131,9 @@ abstract class DailyControlDatabase : RoomDatabase() {
 					context.applicationContext,
 					DailyControlDatabase::class.java,
 					"daily_control.db"
-				).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build().also { instance = it }
+				).addMigrations(
+					MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7
+				).build().also { instance = it }
 			}
 		}
 	}

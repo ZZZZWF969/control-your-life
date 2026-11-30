@@ -283,6 +283,11 @@
 	<string name="diet_field_food">食材内容</string>
 	<string name="diet_field_food_supplement">营养品名称</string>
 	<string name="diet_food_required">请填写食材内容</string>
+	<!-- 食品类型（0.5.0）：正餐与零食通用的「非包装 / 包装」选择 -->
+	<string name="diet_field_food_kind">食品类型</string>
+	<string name="diet_kind_plain">非包装</string>
+	<string name="diet_kind_packaged">包装</string>
+	<string name="diet_tag_packaged">包装</string>
 	<string name="diet_field_portion">饭量</string>
 	<string name="diet_field_weight">重量 / 容量</string>
 	<string name="diet_field_weight_hint">包装净含量或实际摄入量，如：30g、250ml</string>

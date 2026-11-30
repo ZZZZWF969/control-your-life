@@ -138,6 +138,10 @@ object AiPromptBuilder {
 				.put("餐别", MEAL_LABELS[record.mealType] ?: record.mealType)
 				.put("时间", TimeUtil.formatTime(record.eatenAt))
 				.put("食物", record.foodText)
+			// 包装食品标记（0.5.0）：包装与否都明确告知，便于 AI 区分加工食品；营养品不适用
+			if (record.mealType != "supplement") {
+				item.put("包装食品", if (record.isPackaged) "是" else "否")
+			}
 			if (record.portionText.isNotBlank()) {
 				item.put("饭量", record.portionText)
 			}

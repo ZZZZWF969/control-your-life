@@ -26,6 +26,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -67,8 +70,14 @@ private fun defaultMealForNow(): String {
 	}
 }
 
+// 新建记录时「食品类型」的默认值：零食默认包装（与旧版零食显示重量栏的行为一致），其余默认非包装
+private fun defaultPackagedFor(mealType: MealType): Boolean {
+	return mealType == MealType.SNACK
+}
+
 // 饮食录入/编辑表单（底部弹层）：initialRecord 非空即为编辑模式，date 为所属日期
-// 字段按餐别联动：三餐填饭量三档；零食/营养品填重量；营养品再追加结构化营养成分行
+// 字段联动分两层：餐别决定是否营养品（营养品恒有重量栏与营养成分行，不选食品类型）；
+// 非营养品再按「食品类型」分流——非包装填饭量三档，包装填净含量（0.5.0：正餐与零食通用）
 // initialMealType：三餐询问通知深链进入时预选的餐别（仅新建时生效）
 // onDelete：编辑模式下的删除入口（二次确认在表单内完成，2026-10-19 批次2）
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -87,6 +96,11 @@ fun DietEntrySheet(
 		mutableStateOf(
 			MealType.fromStorage(initialRecord?.mealType ?: initialMealType?.storageName ?: defaultMealForNow())
 		)
+	}
+	// 是否包装食品：新建时按餐别取默认，编辑时以记录保存值为准。
+	// 编辑中切换餐别不重置它——把误记成零食的包装早餐改回早餐时，包装模式与净含量要留着
+	var isPackaged by remember {
+		mutableStateOf(initialRecord?.isPackaged ?: defaultPackagedFor(mealType))
 	}
 	var foodText by remember { mutableStateOf(initialRecord?.foodText ?: "") }
 	var foodError by remember { mutableStateOf(false) }
@@ -109,8 +123,9 @@ fun DietEntrySheet(
 	// 饭量为空时的默认档位：提前取好字符串，回调里不能调用 stringResource
 	val moderatePortion = stringResource(R.string.portion_moderate)
 
-	// 零食与营养品记录重量；营养品还需结构化的营养成分行
-	val needsWeight = mealType == MealType.SNACK || mealType == MealType.SUPPLEMENT
+	// 营养品恒有重量栏；其余餐别由「食品类型」决定：包装记净含量，非包装记饭量
+	// 营养品还需结构化的营养成分行
+	val needsWeight = mealType == MealType.SUPPLEMENT || isPackaged
 	val needsNutrients = mealType == MealType.SUPPLEMENT
 
 	ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -132,7 +147,13 @@ fun DietEntrySheet(
 				MealType.entries.forEach { type ->
 					FilterChip(
 						selected = mealType == type,
-						onClick = { mealType = type },
+						onClick = {
+							mealType = type
+							// 新建时切换餐别，食品类型回到该餐别的默认值
+							if (!isEditing) {
+								isPackaged = defaultPackagedFor(type)
+							}
+						},
 						label = { Text(stringResource(type.labelRes)) }
 					)
 				}
@@ -160,7 +181,23 @@ fun DietEntrySheet(
 				modifier = Modifier.fillMaxWidth()
 			)
 
-			// 三餐：饭量三档快选
+			// 食品类型：非包装按饭量估计，包装按净含量记；营养品恒有净含量，不参与该选择
+			if (mealType != MealType.SUPPLEMENT) {
+				Text(text = stringResource(R.string.diet_field_food_kind), style = MaterialTheme.typography.titleSmall)
+				SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+					listOf(false to R.string.diet_kind_plain, true to R.string.diet_kind_packaged)
+						.forEachIndexed { index, (packaged, labelRes) ->
+							SegmentedButton(
+								selected = isPackaged == packaged,
+								onClick = { isPackaged = packaged },
+								shape = SegmentedButtonDefaults.itemShape(index = index, count = 2),
+								label = { Text(stringResource(labelRes)) }
+							)
+						}
+				}
+			}
+
+			// 非包装：饭量三档快选
 			if (!needsWeight) {
 				Text(text = stringResource(R.string.diet_field_portion), style = MaterialTheme.typography.titleSmall)
 				FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -174,7 +211,7 @@ fun DietEntrySheet(
 					}
 				}
 			} else {
-				// 零食/营养品：重量或容量（包装净含量或实际摄入量）
+				// 营养品与包装食品：重量或容量（包装净含量或实际摄入量）
 				OutlinedTextField(
 					value = weightText,
 					onValueChange = { weightText = it },
@@ -290,7 +327,9 @@ fun DietEntrySheet(
 								eatenAt = TimeUtil.combineToMillis(date, entryTime),
 								recordedAt = initialRecord?.recordedAt ?: System.currentTimeMillis(),
 								weightText = if (needsWeight) weightText.trim().ifBlank { null } else null,
-								nutrientText = null
+								nutrientText = null,
+								// 包装模式保存即事实；营养品恒按重量记但不带包装标记
+								isPackaged = needsWeight && mealType != MealType.SUPPLEMENT
 							),
 							nutrientEntities
 						)

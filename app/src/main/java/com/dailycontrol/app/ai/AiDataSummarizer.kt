@@ -55,6 +55,15 @@ object AiDataSummarizer {
 		}
 		root.put("高频食物", topEntriesJson(foodCounts, 10, "食物", "次数"))
 
+		// 包装食品（0.5.0）：只统计带包装标记的记录，拆词规则与高频食物一致，取前 8——长期习惯的依据
+		val packagedCounts = mutableMapOf<String, Int>()
+		records.filter { it.record.isPackaged }.forEach { entry ->
+			splitFood(entry.record.foodText).forEach { word ->
+				packagedCounts[word] = (packagedCounts[word] ?: 0) + 1
+			}
+		}
+		root.put("常吃包装食品", topEntriesJson(packagedCounts, 8, "食品", "次数"))
+
 		// 营养品：品名频次 + 成分剂量频次（两次聚合分开统计，各有用途）
 		val supplements = records.filter { it.record.mealType == "supplement" }
 		val supplementCounts = mutableMapOf<String, Int>()
