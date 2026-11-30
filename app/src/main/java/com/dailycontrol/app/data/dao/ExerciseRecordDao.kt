@@ -21,6 +21,10 @@ interface ExerciseRecordDao {
 	@Delete
 	suspend fun delete(record: ExerciseRecord)
 
+	// 按编号删除（固定任务「取消完成」时撤销自动插入的那一条）
+	@Query("DELETE FROM exercise_record WHERE id = :recordId")
+	suspend fun deleteById(recordId: Long)
+
 	@Query("SELECT COUNT(*) FROM exercise_record")
 	suspend fun count(): Int
 

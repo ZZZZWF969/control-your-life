@@ -74,6 +74,16 @@ Room 的 `@Relation` 用法：一次查询同时拿到「记录 + 它的全部�
 
 `RoutineTaskWithSlots`（任务 + 它的全部时刻，今日页与设置页一次查齐）与 `RoutineSlotWithTask`（时刻 + 所属任务，闹钟到点反查用：发通知要任务名与跳转应用，续排要时刻规则）。
 
+### RoutineLink.kt（值对象，非表，0.5.0）
+
+「打卡时自动记录」的模板：`None`（不记录）/ `Diet(record, items)`（饮食 + 营养成分行）/ `Exercise(record, durationMinutes)`。`encode` 把模板压成 `routine_task` 的三列（`linkKind` + `linkDietJson` / `linkExerciseJson`），`decode` 还原——内容缺失或 JSON 损坏时降级为「不记录」，打卡不该因为一条坏模板而失败。
+
+模板只存「记录什么」，不存时间——时间在打卡那一刻才定：饮食的进食时间 = 打卡时刻；运动的结束 = 打卡时刻、开始往前推时长（时长编码为记录的 `endAt − startAt`，模板里 `startAt` 恒为 0）。
+
+### RecordJson.kt（实体 ↔ JSON，非表）
+
+饮食/营养素/运动/待办的 JSON 字段映射，0.5.0 从 `BackupManager` 原样搬来：备份文件与记录模板共用同一份字段清单，将来给记录加字段只改这一处。放在数据层是因为两者都要用它，而备份层在数据层之上。另有 `dietWithItemsToJson / FromJson`（`{"record": …, "items": […]}` 的整包形式）供记录模板使用——备份文件里两项是分开放的（`dietRecords` / `nutrientItems`）。
+
 ### MealType.kt（枚举，非表）
 
 五个餐别。每个枚举值带两个属性：`storageName`（数据库里的存储值）和 `labelRes`（界面文案资源 id）——**存储与展示解耦**，加一种餐别只需加一行枚举加一条字符串。`fromStorage()` 做还原，认不出来时降级为零食（健壮性：坏数据不崩溃）。
@@ -89,6 +99,7 @@ DAO（Data Access Object）只声明方法签名 + SQL 注解，实现由 Room �
 - 常规 insert/update/delete/count
 - `countBetween(mealType, start, end)`：数某天某餐别有几条记录——**三餐询问闹钟到点时靠它判断「这餐记了没」**，记了就静默
 - `observeBetween(start, end)`：带 `@Transaction` 的组合查询（记录 + 营养素明细），`@Transaction` 保证主表与子表数据一致地读到
+- `deleteById(recordId)`（0.5.0）：按编号删除——固定任务「取消完成」时撤销它自动插入的那一条，营养素明细由外键级联删除
 - `getBetweenOnce(start, end)`（0.4.0）：同区间的一次性读取（挂起返回单值），AI 汇总组装提示词用——不需要响应式刷新
 
 ### NutrientItemDao.kt

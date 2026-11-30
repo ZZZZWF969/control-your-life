@@ -179,6 +179,7 @@
 	<string name="routine_new_task">新建固定任务</string>
 	<string name="routine_edit_task">编辑固定任务</string>
 	<string name="routine_field_title">任务名称</string>
+	<string name="routine_field_title_hint">用动词开头更顺口，如「吃营养保健品」——提醒和状态文案会直接用它来拼</string>
 	<string name="routine_error_title">请填写任务名称</string>
 	<string name="routine_section_slots">提醒时刻</string>
 	<string name="routine_add_slot">添加时刻</string>
@@ -200,8 +201,20 @@
 	<string name="routine_delete_confirm_title">删除任务</string>
 	<string name="routine_delete_confirm_text">确定删除「%1$s」？它的提醒会一并取消。打卡时自动记入的饮食/运动记录不会删除。</string>
 	<string name="routine_summary_jump">跳转 %1$s</string>
+	<string name="routine_summary_link">完成后自动记一笔</string>
 	<string name="routine_summary_no_slot">还没有提醒时刻</string>
 	<string name="today_routine_add">去设置添加</string>
+	<!-- 每日固定任务·完成时自动记录（模板） -->
+	<string name="routine_link_title">完成时自动记录（可选）</string>
+	<string name="routine_link_none">不记录</string>
+	<string name="routine_link_diet">记饮食</string>
+	<string name="routine_link_exercise">记运动</string>
+	<string name="routine_link_diet_title">设置自动记录的内容·饮食</string>
+	<string name="routine_link_exercise_title">设置自动记录的内容·运动</string>
+	<string name="routine_link_exercise_duration">时长（分钟）</string>
+	<string name="routine_link_exercise_duration_error">时长至少 1 分钟</string>
+	<string name="routine_minutes">%1$d 分钟</string>
+	<string name="routine_done_with_record">已完成，并记了一笔：%1$s</string>
 	<string name="settings_simulate_plan">30 秒后模拟晚间规划提醒</string>
 	<string name="sim_plan_scheduled">已排程，30 秒后模拟触发（未规划会收到通知）</string>
 	<string name="settings_simulate_routine">30 秒后模拟固定任务提醒</string>

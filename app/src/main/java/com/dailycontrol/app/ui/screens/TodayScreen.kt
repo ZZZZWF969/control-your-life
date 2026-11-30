@@ -236,7 +236,12 @@ fun TodayScreen(
 			}
 
 			// 每日固定任务（0.5.0：每个任务一张卡，取代背单词状态卡）
-			TodayRoutineSection(tasksWithSlots = routineTasks, today = today, onGoToRoutines = onGoToRoutines)
+			TodayRoutineSection(
+				tasksWithSlots = routineTasks,
+				today = today,
+				onGoToRoutines = onGoToRoutines,
+				snackbarHostState = snackbarHostState
+			)
 
 			// 今日待办清单
 			TodayTodoSection(

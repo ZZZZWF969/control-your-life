@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dailycontrol.app.R
 import com.dailycontrol.app.data.db.DailyControlDatabase
+import com.dailycontrol.app.data.entity.RoutineTask
 import com.dailycontrol.app.data.entity.RoutineTaskWithSlots
 import com.dailycontrol.app.util.InstalledApps
 import com.dailycontrol.app.util.TimeUtil
@@ -107,15 +108,20 @@ private fun RoutineTaskList(onEdit: (Long) -> Unit, onAdd: () -> Unit, onExit: (
 	}
 }
 
-// 规则摘要：各时刻用顿号相连（如「08:30、20:30」），配了跳转应用再接一段
+// 规则摘要：各时刻用顿号相连（如「08:30、20:30」），配了跳转应用、自动记录再各接一段
 @Composable
 private fun routineSummary(entry: RoutineTaskWithSlots): String {
 	val times = entry.slots
 		.sortedBy { it.remindMinute }
 		.joinToString("、") { TimeUtil.formatMinuteOfDay(it.remindMinute) }
 		.ifBlank { stringResource(R.string.routine_summary_no_slot) }
-	val packageName = entry.task.targetPackage
-		?: return times
-	val appName = InstalledApps.labelOf(LocalContext.current, packageName)
-	return times + " · " + stringResource(R.string.routine_summary_jump, appName ?: packageName)
+	val parts = mutableListOf(times)
+	entry.task.targetPackage?.let { packageName ->
+		val appName = InstalledApps.labelOf(LocalContext.current, packageName)
+		parts += stringResource(R.string.routine_summary_jump, appName ?: packageName)
+	}
+	if (entry.task.linkKind != RoutineTask.LINK_NONE) {
+		parts += stringResource(R.string.routine_summary_link)
+	}
+	return parts.joinToString(" · ")
 }

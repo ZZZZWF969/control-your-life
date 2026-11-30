@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -25,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.dailycontrol.app.R
 import com.dailycontrol.app.data.entity.ExerciseRecord
@@ -50,11 +52,14 @@ private val quickTypes = listOf(
 // 运动录入/编辑表单（底部弹层）：initialRecord 非空即为编辑模式，date 为所属日期
 // 校验规则：结束时间必须晚于开始时间（本阶段运动按开始时间归日，不支持跨天时段）
 // onDelete：编辑模式下的删除入口（二次确认在表单内完成，2026-10-19 批次2）
+// templateMode（0.5.0）：模板模式——给固定任务的「打卡时自动记录」设置记录内容，起止时间换成「时长」，
+// 保存回调给出的记录 startAt = 0、endAt = 时长（时间在打卡那一刻才定）
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ExerciseEntrySheet(
 	initialRecord: ExerciseRecord?,
 	date: LocalDate,
+	templateMode: Boolean = false,
 	onDismiss: () -> Unit,
 	onSave: (ExerciseRecord) -> Unit,
 	onDelete: (() -> Unit)? = null
@@ -80,6 +85,13 @@ fun ExerciseEntrySheet(
 	var editingStart by remember { mutableStateOf(false) }
 	var editingEnd by remember { mutableStateOf(false) }
 	var timeError by remember { mutableStateOf(false) }
+	// 模板模式的时长（分钟）：从模板记录的起止时间差还原，没有则默认 30 分钟
+	var durationMinutes by remember {
+		mutableStateOf(
+			initialRecord?.let { ((it.endAt - it.startAt) / 60_000L).toInt() }?.takeIf { it > 0 } ?: 30
+		)
+	}
+	var durationError by remember { mutableStateOf(false) }
 	var intensityText by remember { mutableStateOf(initialRecord?.intensityText ?: "") }
 	var totalText by remember { mutableStateOf(initialRecord?.totalText ?: "") }
 
@@ -99,7 +111,14 @@ fun ExerciseEntrySheet(
 			verticalArrangement = Arrangement.spacedBy(12.dp)
 		) {
 			Text(
-				text = stringResource(if (isEditing) R.string.ex_edit else R.string.ex_new),
+				// 模板模式（固定任务的自动记录）：标题说明这是在设置模板，不是在记一笔
+				text = stringResource(
+					when {
+						templateMode -> R.string.routine_link_exercise_title
+						isEditing -> R.string.ex_edit
+						else -> R.string.ex_new
+					}
+				),
 				style = MaterialTheme.typography.titleLarge
 			)
 
@@ -129,38 +148,58 @@ fun ExerciseEntrySheet(
 				)
 			}
 
-			OutlinedButton(
-				onClick = { editingStart = true },
-				modifier = Modifier.fillMaxWidth()
-			) {
+			if (templateMode) {
+				// 模板模式只问「运动多久」：起止时间在打卡那一刻才定（结束 = 打卡时刻，开始往前推时长）
+				OutlinedTextField(
+					// 清空输入时存 0，由保存前的校验拦下
+					value = durationMinutes.takeIf { it > 0 }?.toString() ?: "",
+					onValueChange = { value ->
+						durationMinutes = value.filter { it.isDigit() }.toIntOrNull() ?: 0
+						if (durationMinutes >= 1) {
+							durationError = false
+						}
+					},
+					label = { Text(stringResource(R.string.routine_link_exercise_duration)) },
+					supportingText = { if (durationError) Text(stringResource(R.string.routine_link_exercise_duration_error)) },
+					isError = durationError,
+					singleLine = true,
+					keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+					modifier = Modifier.fillMaxWidth()
+				)
+			} else {
+				OutlinedButton(
+					onClick = { editingStart = true },
+					modifier = Modifier.fillMaxWidth()
+				) {
+					Text(
+						text = stringResource(R.string.ex_field_start) + "  " +
+							startTime.format(DateTimeFormatter.ofPattern("HH:mm"))
+					)
+				}
+				OutlinedButton(
+					onClick = { editingEnd = true },
+					modifier = Modifier.fillMaxWidth()
+				) {
+					Text(
+						text = stringResource(R.string.ex_field_end) + "  " +
+							endTime.format(DateTimeFormatter.ofPattern("HH:mm"))
+					)
+				}
+				if (timeError) {
+					Text(
+						text = stringResource(R.string.ex_time_error),
+						style = MaterialTheme.typography.bodySmall,
+						color = MaterialTheme.colorScheme.error
+					)
+				}
+				// 时长自动计算展示
 				Text(
-					text = stringResource(R.string.ex_field_start) + "  " +
-						startTime.format(DateTimeFormatter.ofPattern("HH:mm"))
+					text = stringResource(R.string.ex_duration) + "  " +
+						Duration.between(startTime, endTime).toMinutes() + stringResource(R.string.ex_duration_unit),
+					style = MaterialTheme.typography.bodyMedium,
+					color = MaterialTheme.colorScheme.onSurfaceVariant
 				)
 			}
-			OutlinedButton(
-				onClick = { editingEnd = true },
-				modifier = Modifier.fillMaxWidth()
-			) {
-				Text(
-					text = stringResource(R.string.ex_field_end) + "  " +
-						endTime.format(DateTimeFormatter.ofPattern("HH:mm"))
-				)
-			}
-			if (timeError) {
-				Text(
-					text = stringResource(R.string.ex_time_error),
-					style = MaterialTheme.typography.bodySmall,
-					color = MaterialTheme.colorScheme.error
-				)
-			}
-			// 时长自动计算展示
-			Text(
-				text = stringResource(R.string.ex_duration) + "  " +
-					Duration.between(startTime, endTime).toMinutes() + stringResource(R.string.ex_duration_unit),
-				style = MaterialTheme.typography.bodyMedium,
-				color = MaterialTheme.colorScheme.onSurfaceVariant
-			)
 
 			Text(text = stringResource(R.string.ex_field_intensity), style = MaterialTheme.typography.titleSmall)
 			FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -210,7 +249,10 @@ fun ExerciseEntrySheet(
 
 			Button(
 				onClick = {
-					if (!endTime.isAfter(startTime)) {
+					// 校验：模板模式要求时长不少于 1 分钟；普通模式要求结束晚于开始
+					if (templateMode && durationMinutes < 1) {
+						durationError = true
+					} else if (!templateMode && !endTime.isAfter(startTime)) {
 						timeError = true
 					} else {
 						onSave(
@@ -219,9 +261,10 @@ fun ExerciseEntrySheet(
 								typeText = (if (isOther) customTypeText.trim() else typeText).ifBlank { typeText },
 								intensityText = intensityText,
 								totalText = totalText.trim(),
-								startAt = TimeUtil.combineToMillis(date, startTime),
-								endAt = TimeUtil.combineToMillis(date, endTime),
-								recordedAt = initialRecord?.recordedAt ?: System.currentTimeMillis()
+								// 模板不存具体时间：startAt = 0、endAt = 时长；打卡时再换算成真实起止
+								startAt = if (templateMode) 0L else TimeUtil.combineToMillis(date, startTime),
+								endAt = if (templateMode) durationMinutes * 60_000L else TimeUtil.combineToMillis(date, endTime),
+								recordedAt = if (templateMode) 0L else initialRecord?.recordedAt ?: System.currentTimeMillis()
 							)
 						)
 					}

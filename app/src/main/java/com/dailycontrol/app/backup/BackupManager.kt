@@ -8,11 +8,18 @@ import androidx.room.withTransaction
 import com.dailycontrol.app.data.db.DailyControlDatabase
 import com.dailycontrol.app.data.entity.DietRecord
 import com.dailycontrol.app.data.entity.ExerciseRecord
-import com.dailycontrol.app.data.entity.MealType
 import com.dailycontrol.app.data.entity.NutrientItem
 import com.dailycontrol.app.data.entity.RoutineSlot
 import com.dailycontrol.app.data.entity.RoutineTask
 import com.dailycontrol.app.data.entity.TodoTask
+import com.dailycontrol.app.data.entity.dietFromJson
+import com.dailycontrol.app.data.entity.dietToJson
+import com.dailycontrol.app.data.entity.exerciseFromJson
+import com.dailycontrol.app.data.entity.exerciseToJson
+import com.dailycontrol.app.data.entity.nutrientFromJson
+import com.dailycontrol.app.data.entity.nutrientToJson
+import com.dailycontrol.app.data.entity.todoFromJson
+import com.dailycontrol.app.data.entity.todoToJson
 import com.dailycontrol.app.data.settings.SettingsRepository
 import com.dailycontrol.app.schedule.DailyPlanner
 import com.dailycontrol.app.schedule.ReminderReason
@@ -317,104 +324,9 @@ object BackupManager {
 // 备份文件无法识别/不兼容时抛出，由界面转成用户可读的提示
 class BackupFormatException(message: String) : Exception(message)
 
-// ---------- 实体 ↔ JSON 的字段映射（独立顶层函数，实体类保持干净） ----------
-
-private fun dietToJson(record: DietRecord): JSONObject {
-	return JSONObject()
-		.put("id", record.id)
-		.put("mealType", record.mealType)
-		.put("foodText", record.foodText)
-		.put("portionText", record.portionText)
-		.put("eatenAt", record.eatenAt)
-		.put("recordedAt", record.recordedAt)
-		.put("weightText", record.weightText ?: JSONObject.NULL)
-		.put("nutrientText", record.nutrientText ?: JSONObject.NULL)
-		.put("isPackaged", record.isPackaged)
-}
-
-private fun dietFromJson(obj: JSONObject): DietRecord {
-	val mealType = obj.optString("mealType", "snack")
-	val weightText = if (obj.isNull("weightText")) null else obj.optString("weightText")
-	return DietRecord(
-		id = obj.optLong("id", 0L),
-		mealType = mealType,
-		foodText = obj.optString("foodText", ""),
-		portionText = obj.optString("portionText", ""),
-		eatenAt = obj.optLong("eatenAt", 0L),
-		recordedAt = obj.optLong("recordedAt", 0L),
-		weightText = weightText,
-		nutrientText = if (obj.isNull("nutrientText")) null else obj.optString("nutrientText"),
-		// 0.5.0 之前的备份没有该字段：按 v6→v7 迁移的同一条规则推断——填了重量或容量的零食记为包装
-		isPackaged = if (obj.has("isPackaged")) {
-			obj.optBoolean("isPackaged", false)
-		} else {
-			mealType == MealType.SNACK.storageName && !weightText.isNullOrBlank()
-		}
-	)
-}
-
-private fun nutrientToJson(item: NutrientItem): JSONObject {
-	return JSONObject()
-		.put("id", item.id)
-		.put("dietRecordId", item.dietRecordId)
-		.put("name", item.name)
-		.put("amountText", item.amountText)
-}
-
-private fun nutrientFromJson(obj: JSONObject): NutrientItem {
-	return NutrientItem(
-		id = obj.optLong("id", 0L),
-		dietRecordId = obj.optLong("dietRecordId", 0L),
-		name = obj.optString("name", ""),
-		amountText = obj.optString("amountText", "")
-	)
-}
-
-private fun exerciseToJson(record: ExerciseRecord): JSONObject {
-	return JSONObject()
-		.put("id", record.id)
-		.put("typeText", record.typeText)
-		.put("intensityText", record.intensityText)
-		.put("totalText", record.totalText)
-		.put("startAt", record.startAt)
-		.put("endAt", record.endAt)
-		.put("recordedAt", record.recordedAt)
-}
-
-private fun exerciseFromJson(obj: JSONObject): ExerciseRecord {
-	return ExerciseRecord(
-		id = obj.optLong("id", 0L),
-		typeText = obj.optString("typeText", ""),
-		intensityText = obj.optString("intensityText", ""),
-		totalText = obj.optString("totalText", ""),
-		startAt = obj.optLong("startAt", 0L),
-		endAt = obj.optLong("endAt", 0L),
-		recordedAt = obj.optLong("recordedAt", 0L)
-	)
-}
-
-private fun todoToJson(task: TodoTask): JSONObject {
-	return JSONObject()
-		.put("id", task.id)
-		.put("taskDateEpochDay", task.taskDateEpochDay)
-		.put("title", task.title)
-		.put("startAtMillis", task.startAtMillis ?: JSONObject.NULL)
-		.put("remindAheadMinutes", task.remindAheadMinutes)
-		.put("done", task.done)
-		.put("createdAt", task.createdAt)
-}
-
-private fun todoFromJson(obj: JSONObject): TodoTask {
-	return TodoTask(
-		id = obj.optLong("id", 0L),
-		taskDateEpochDay = obj.optLong("taskDateEpochDay", 0L),
-		title = obj.optString("title", ""),
-		startAtMillis = if (obj.isNull("startAtMillis")) null else obj.optLong("startAtMillis", 0L),
-		remindAheadMinutes = obj.optInt("remindAheadMinutes", 15),
-		done = obj.optBoolean("done", false),
-		createdAt = obj.optLong("createdAt", 0L)
-	)
-}
+// ---------- 实体 ↔ JSON 的字段映射 ----------
+// 饮食/营养素/运动/待办的映射自 0.5.0 起搬到 data/entity/RecordJson.kt（与固定任务的记录模板共用），
+// 这里通过 import 使用；下方只留每日固定任务两张表的映射
 
 // ---------- 每日固定任务（0.5.0）：任务表与提醒时刻表 ----------
 
