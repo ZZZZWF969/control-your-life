@@ -23,6 +23,10 @@ interface DietRecordDao {
 	@Delete
 	suspend fun delete(record: DietRecord)
 
+	// 按编号删除（固定任务「取消完成」时撤销自动插入的那一条；营养素明细由外键级联删除）
+	@Query("DELETE FROM diet_record WHERE id = :recordId")
+	suspend fun deleteById(recordId: Long)
+
 	@Query("SELECT COUNT(*) FROM diet_record")
 	suspend fun count(): Int
 

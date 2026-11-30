@@ -48,6 +48,7 @@
 
 - [phase4-device-test-guide.md](testing/phase4-device-test-guide.md) 第三阶段真机六项实测手册（红米 HyperOS 有线连接）
 - [0.4-device-test-guide.md](testing/0.4-device-test-guide.md) 0.4.0 AI 功能真机实测手册（接口配置、报告生成、隐私自查、失败恢复、过夜验收）
+- [0.5-device-test-guide.md](testing/0.5-device-test-guide.md) 0.5.0 真机验收手册（升级前备份、包装食品录入、每日固定任务：到点提醒、打卡自动记录、渠道改名）
 
 ## screenshots/ —— 实测取证（本地产物，不入库）
 

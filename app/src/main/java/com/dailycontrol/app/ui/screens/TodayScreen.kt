@@ -29,6 +29,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,7 +42,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.dailycontrol.app.R
 import com.dailycontrol.app.data.db.DailyControlDatabase
 import com.dailycontrol.app.data.entity.DietRecord
@@ -50,13 +54,12 @@ import com.dailycontrol.app.data.entity.ExerciseRecord
 import com.dailycontrol.app.data.entity.MealType
 import com.dailycontrol.app.data.entity.NutrientItem
 import com.dailycontrol.app.data.settings.SettingsRepository
-import com.dailycontrol.app.notify.Notifier
-import com.dailycontrol.app.schedule.VocabPlanner
 import com.dailycontrol.app.ui.RecordSaver
 import com.dailycontrol.app.ui.components.EntryTypePickerSheet
 import com.dailycontrol.app.ui.components.TypeBadge
 import com.dailycontrol.app.util.ClockLinker
 import com.dailycontrol.app.util.TimeUtil
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
@@ -72,36 +75,49 @@ private fun greetingResOf(hour: Int): Int {
 	}
 }
 
-// 今日页：今天干了什么（饮食/运动回顾）+ 没干什么（三餐完成度、背单词）+ 等着干什么（待办清单）
+// 今日页：今天干了什么（饮食/运动回顾）+ 没干什么（三餐完成度、每日固定任务）+ 等着干什么（待办清单）
 // 「提醒」页职责已并入本页（2026-10-19 页面整合批次）：
 // 记一笔悬浮按钮全程不跳页、记录行点击直接编辑、底部有去规划与去时钟入口
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TodayScreen(
 	onGoToRecord: () -> Unit,
-	onGoToPlan: () -> Unit
+	onGoToPlan: () -> Unit,
+	onGoToRoutines: () -> Unit
 ) {
 	val context = LocalContext.current
 	val scope = rememberCoroutineScope()
 	val db = remember { DailyControlDatabase.get(context) }
 	val settings = SettingsRepository.get(context)
 	val snackbarHostState = remember { SnackbarHostState() }
-	val today = remember { LocalDate.now() }
-	val tomorrow = today.plusDays(1)
+	// 「今天」不能只在界面创建时取一次（0.5.0 修复）：应用在后台过夜时进程不一定被杀，
+	// 日期若停在昨天，当天的记录查询、录入归属日与固定任务打卡状态都会跟着错一天。
+	// 做法：界面处于前台期间，每次回到前台立即重取、之后每分钟核对一次，日期变了就以新日期重新订阅
+	var today by remember { mutableStateOf(LocalDate.now()) }
+	val lifecycleOwner = LocalLifecycleOwner.current
+	LaunchedEffect(lifecycleOwner) {
+		lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+			while (true) {
+				today = LocalDate.now()
+				delay(60_000)
+			}
+		}
+	}
+	val tomorrow = remember(today) { today.plusDays(1) }
 
-	val dietRecords by remember {
+	val dietRecords by remember(today) {
 		db.dietRecordDao().observeBetween(
 			TimeUtil.startOfDayMillis(today),
 			TimeUtil.endOfDayMillis(today)
 		)
 	}.collectAsStateWithLifecycle(initialValue = emptyList())
-	val exerciseRecords by remember {
+	val exerciseRecords by remember(today) {
 		db.exerciseRecordDao().observeBetween(
 			TimeUtil.startOfDayMillis(today),
 			TimeUtil.endOfDayMillis(today)
 		)
 	}.collectAsStateWithLifecycle(initialValue = emptyList())
-	val todayTasks by remember { db.todoTaskDao().observeByDate(today.toEpochDay()) }
+	val todayTasks by remember(today) { db.todoTaskDao().observeByDate(today.toEpochDay()) }
 		.collectAsStateWithLifecycle(initialValue = emptyList())
 
 	// 三餐完成情况：早/午/晚任一存在记录即算完成
@@ -115,10 +131,10 @@ fun TodayScreen(
 		exerciseRecords.sumOf { (it.endAt - it.startAt) / 60000L }.toInt()
 	}
 
-	// 背单词状态：以「已背日期是否为今天」判断（原提醒页逻辑）
-	val vocabDoneDate by settings.vocabDoneDate.collectAsStateWithLifecycle(initialValue = "")
-	val vocabPackage by settings.vocabPackage.collectAsStateWithLifecycle(initialValue = "")
-	val vocabDoneToday = vocabDoneDate == today.toString()
+	// 每日固定任务（0.5.0 取代背单词卡）：任务与提醒时刻一次订阅，打卡落库后自动刷新
+	val routineTasks by remember {
+		db.routineDao().observeTasksWithSlots()
+	}.collectAsStateWithLifecycle(initialValue = emptyList())
 
 	// 唤醒存档（原提醒页逻辑）：明天有唤醒计划且未自记确认时显示去时钟入口
 	val wakePlanDate by settings.wakePlanDate.collectAsStateWithLifecycle(initialValue = "")
@@ -219,22 +235,12 @@ fun TodayScreen(
 				}
 			}
 
-			// 背单词状态卡（极简版）
-			TodayVocabCard(
-				doneToday = vocabDoneToday,
-				showGoEntry = vocabPackage.isNotBlank(),
-				onMarkDone = {
-					scope.launch {
-						// 记录日期并把循环提醒滚到明天 10:00，撤下当前通知
-						VocabPlanner.markDoneToday(context)
-						Notifier.cancelVocabNotification(context)
-					}
-				},
-				onGoVocab = {
-					context.packageManager.getLaunchIntentForPackage(vocabPackage)?.let {
-						context.startActivity(it)
-					}
-				}
+			// 每日固定任务（0.5.0：每个任务一张卡，取代背单词状态卡）
+			TodayRoutineSection(
+				tasksWithSlots = routineTasks,
+				today = today,
+				onGoToRoutines = onGoToRoutines,
+				snackbarHostState = snackbarHostState
 			)
 
 			// 今日待办清单
@@ -450,7 +456,14 @@ private fun TodayDietRow(item: DietRecordWithItems, onClick: () -> Unit) {
 				overflow = TextOverflow.Ellipsis
 			)
 			Text(
-				text = stringResource(mealType.labelRes) + " · " + TimeUtil.formatTime(record.eatenAt),
+				text = stringResource(mealType.labelRes) +
+					// 包装食品加「包装」字样，与记录页卡片一致
+					(if (record.isPackaged && mealType != MealType.SUPPLEMENT) {
+						" · " + stringResource(R.string.diet_tag_packaged)
+					} else {
+						""
+					}) +
+					" · " + TimeUtil.formatTime(record.eatenAt),
 				style = MaterialTheme.typography.bodySmall,
 				color = MaterialTheme.colorScheme.onSurfaceVariant
 			)

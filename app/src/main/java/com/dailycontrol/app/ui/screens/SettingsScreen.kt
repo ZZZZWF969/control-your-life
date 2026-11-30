@@ -31,20 +31,26 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dailycontrol.app.R
+import com.dailycontrol.app.data.db.DailyControlDatabase
 import com.dailycontrol.app.data.settings.SettingsRepository
 import com.dailycontrol.app.data.settings.ThemeMode
 import com.dailycontrol.app.util.TimeUtil
 import kotlinx.coroutines.launch
 
 // 设置页（2026-10-26 分组化重构）：主页是六组设置入口的分组列表（每行带当前状态摘要），
-// 点击进入各板块子页专门设置——子页为页内状态切换 + BackHandler（与 AI 页详情同模式）
+// 点击进入各板块子页专门设置——子页为页内状态切换 + BackHandler（与 AI 页详情同模式）。
+// initialSection（0.5.0）：外部深链直接进入某个子页（如今日页空状态的「去设置添加」→ routine）
 @Composable
-fun SettingsScreen() {
+fun SettingsScreen(initialSection: String? = null) {
 	val context = LocalContext.current
 	val scope = rememberCoroutineScope()
 	val settings = SettingsRepository.get(context)
+	val db = remember { DailyControlDatabase.get(context) }
 
-	var section by remember { mutableStateOf<SettingsSection?>(null) }
+	// 以初始入口为键：同一个页面实例收到新的深链参数时，重新定位到对应子页
+	var section by remember(initialSection) {
+		mutableStateOf(initialSection?.let { SettingsSection.fromRoute(it) })
+	}
 	BackHandler(enabled = section != null) { section = null }
 
 	// 主页摘要数据：订阅一次，带摘要的分组行实时状态从这里来
@@ -53,6 +59,9 @@ fun SettingsScreen() {
 	val aiApiKey by settings.aiApiKey.collectAsStateWithLifecycle(initialValue = "")
 	val aiModel by settings.aiModel.collectAsStateWithLifecycle(initialValue = "")
 	val lastBackupAt by settings.lastBackupAt.collectAsStateWithLifecycle(initialValue = 0L)
+	val routineTasks by remember {
+		db.routineDao().observeTasksWithSlots()
+	}.collectAsStateWithLifecycle(initialValue = emptyList())
 
 	val current = section
 	if (current != null) {
@@ -69,12 +78,8 @@ fun SettingsScreen() {
 			) {
 				ReminderSection()
 			}
-			SettingsSection.LAUNCH -> SettingsSubPage(
-				title = stringResource(R.string.settings_section_launch),
-				onBack = { section = null }
-			) {
-				LaunchSection()
-			}
+			// 每日固定任务：列表与编辑器各自带子页外壳，返回键由它自己分层处理（编辑器→列表→设置主页）
+			SettingsSection.ROUTINE -> RoutineSection(onExit = { section = null })
 			SettingsSection.AI -> SettingsSubPage(
 				title = stringResource(R.string.settings_section_ai),
 				onBack = { section = null }
@@ -120,10 +125,15 @@ fun SettingsScreen() {
 			summary = "",
 			onClick = { section = SettingsSection.REMINDER }
 		)
+		// 每日固定任务（0.5.0，取代原「跳转应用」分组）：摘要显示任务数
 		SettingsGroupRow(
-			title = stringResource(R.string.settings_section_launch),
-			summary = "",
-			onClick = { section = SettingsSection.LAUNCH }
+			title = stringResource(R.string.settings_section_routine),
+			summary = stringResource(
+				if (routineTasks.isEmpty()) R.string.settings_summary_routine_empty
+				else R.string.settings_summary_routine,
+				routineTasks.size
+			),
+			onClick = { section = SettingsSection.ROUTINE }
 		)
 		SettingsGroupRow(
 			title = stringResource(R.string.settings_section_ai),
@@ -165,7 +175,14 @@ fun SettingsScreen() {
 
 // 六个设置板块的页内路由
 private enum class SettingsSection {
-	APPEARANCE, REMINDER, LAUNCH, AI, BACKUP, DEBUG
+	APPEARANCE, REMINDER, ROUTINE, AI, BACKUP, DEBUG;
+
+	companion object {
+		// 导航路由参数（如 "routine"）→ 板块；认不出来返回 null（停在设置主页）
+		fun fromRoute(name: String): SettingsSection? {
+			return entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+		}
+	}
 }
 
 // 主页分组行：标题 + 当前状态摘要（实时值，不用进子页就能看状态）+ 右箭头
@@ -197,9 +214,10 @@ private fun SettingsGroupRow(title: String, summary: String, onClick: () -> Unit
 	}
 }
 
-// 子页统一外壳：返回箭头 + 板块标题 + 可滚动内容
+// 子页统一外壳：返回箭头 + 板块标题 + 可滚动内容。
+// internal：每日固定任务子页（RoutineSection）的列表与编辑器各自套一层，标题不同
 @Composable
-private fun SettingsSubPage(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
+internal fun SettingsSubPage(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
 	Column(
 		modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp)
 	) {

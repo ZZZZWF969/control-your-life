@@ -4,7 +4,10 @@ package com.dailycontrol.app.notify
 object NotifyChannels {
 	const val GENERAL_ID = "channel_general"
 	const val MEAL_ID = "channel_meal"
-	const val WORD_ID = "channel_word"
+	// 每日固定任务提醒渠道。ID 沿用旧背单词渠道的 "channel_word"——渠道 ID 不变，用户在系统设置里
+	// 为它开过的悬浮/锁屏开关才会保留；显示名自 0.5.0 起改为「每日任务」（启动时用同一 ID 重新注册即可改名。
+	// 注意能改的只有名称/描述/重要性，声音与震动行为创建后不可改——那条规则见下方 WAKE_ID）
+	const val ROUTINE_ID = "channel_word"
 	const val PLAN_ID = "channel_plan"
 	const val TODO_ID = "channel_todo"
 

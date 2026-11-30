@@ -12,12 +12,14 @@ import androidx.core.content.ContextCompat
 import com.dailycontrol.app.MainActivity
 import com.dailycontrol.app.R
 import com.dailycontrol.app.ai.AiReportGenerator
+import com.dailycontrol.app.data.db.DailyControlDatabase
 import com.dailycontrol.app.data.entity.MealType
+import com.dailycontrol.app.data.entity.RoutineSlot
+import com.dailycontrol.app.data.entity.RoutineSlotWithTask
+import com.dailycontrol.app.data.entity.RoutineTask
 import com.dailycontrol.app.data.entity.TodoTask
-import com.dailycontrol.app.data.settings.SettingsRepository
 import com.dailycontrol.app.util.ClockLinker
 import com.dailycontrol.app.util.TimeUtil
-import kotlinx.coroutines.flow.first
 
 // 通知发送的统一入口：界面层与调度层只调用这里，不直接拼装 Notification
 object Notifier {
@@ -26,16 +28,23 @@ object Notifier {
 	const val NOTIFY_ID_TODO_TEST = 9001
 	// 三餐询问通知 id：9002 起按餐别序号错开，避免互相覆盖
 	const val NOTIFY_ID_MEAL_BASE = 9002
-	// 背单词循环提醒通知 id（循环内覆盖同一条）
-	const val NOTIFY_ID_WORD = 9100
 	// 晚间规划提醒（首次与二次共用一条，互相覆盖）
 	const val NOTIFY_ID_PLAN = 9200
-	// 待办提醒：9300 起按任务 id 错开
-	const val NOTIFY_ID_TODO_BASE = 9300
+	// 待办提醒：100000 起按任务 id 错开。
+	// 0.5.0 从 9300 迁出：旧起点下 id=100 与起床 9400、id=200 与 AI 报告 9500 同号，会互相覆盖
+	const val NOTIFY_ID_TODO_BASE = 100000
 	// 起床唤醒：每声覆盖前一声（只留最新未读）
 	const val NOTIFY_ID_WAKE = 9400
 	// AI 报告通知（成功与失败共用一条，互相覆盖）
 	const val NOTIFY_ID_AI = 9500
+	// 每日固定任务提醒（0.5.0）：200000 起按提醒时刻 id 错开
+	const val NOTIFY_ID_ROUTINE_BASE = 200000
+	// 固定任务调试模拟通知（独立编号，绝不覆盖真实时刻的那一条）
+	const val NOTIFY_ID_ROUTINE_DEBUG = 209999
+	// 旧版背单词循环提醒通知 id：仅用于升级后撤下残留通知
+	const val LEGACY_NOTIFY_ID_WORD = 9100
+	// 固定任务「去XX」动作按钮的 PendingIntent 请求码起点（与通知点击的请求码错开）
+	private const val ROUTINE_ACTION_CODE_BASE = 400000
 
 	// 检查是否已获得安卓 13+ 的通知运行时权限
 	fun hasPostPermission(context: Context): Boolean {
@@ -96,41 +105,101 @@ object Notifier {
 			.notify(NOTIFY_ID_MEAL_BASE + mealType.ordinal, notification)
 	}
 
-	// 背单词循环提醒：通知栏只做「去背单词」快速入口（包名已配置且应用存在时）；
-	// 「今日已背」必须进应用确认（点击通知进今日页），防止误触（2026-10-17 用户确认）
-	suspend fun sendVocabNotification(context: Context) {
+	// 每日固定任务到点提醒（0.5.0，取代背单词专用通知）：标题带任务名；点击进今日页打卡——
+	// 确认必须进应用完成，通知栏不放「已完成」按钮（沿用 2026-10-17 的产品决策，防误触）；
+	// 配了跳转应用且设备上存在时，追加「去XX」动作
+	suspend fun sendRoutineNotification(context: Context, found: RoutineSlotWithTask) {
+		postRoutineNotification(
+			context, found.task, found.slot,
+			notifyId = routineNotifyId(found.slot.id),
+			actionCode = (ROUTINE_ACTION_CODE_BASE + found.slot.id).toInt()
+		)
+	}
+
+	// 调试：模拟固定任务提醒——与真实到点走同一套构建逻辑，但不改完成状态、不续排。
+	// 有任务时取第一条的名称与规则；一条任务都没有时用默认背单词做样例
+	suspend fun sendRoutineDebugNotification(context: Context) {
+		val first = DailyControlDatabase.get(context).routineDao().getTasksWithSlots()
+			.firstOrNull { it.slots.isNotEmpty() }
+		val task = first?.task ?: RoutineTask(
+			title = context.getString(R.string.routine_default_vocab_title),
+			targetPackage = null,
+			linkKind = RoutineTask.LINK_NONE,
+			linkDietJson = null,
+			linkExerciseJson = null,
+			createdAt = 0L
+		)
+		val slot = first?.slots?.first() ?: RoutineSlot(
+			taskId = 0L,
+			remindMode = RoutineSlot.MODE_LOOP,
+			remindMinute = 10 * 60,
+			loopIntervalMinutes = 90,
+			loopEndMinute = 23 * 60
+		)
+		postRoutineNotification(context, task, slot, NOTIFY_ID_ROUTINE_DEBUG, ROUTINE_ACTION_CODE_BASE)
+	}
+
+	fun cancelRoutineNotification(context: Context, slotId: Long) {
+		NotificationManagerCompat.from(context).cancel(routineNotifyId(slotId))
+	}
+
+	// 升级清理（0.5.0）：撤下旧版背单词提醒可能还挂在通知栏的那一条
+	fun cancelLegacyNotifications(context: Context) {
+		NotificationManagerCompat.from(context).cancel(LEGACY_NOTIFY_ID_WORD)
+	}
+
+	// 固定任务提醒通知的公共构建：notifyId / actionCode 由调用方给（真实到点按时刻 id，调试用独立编号）
+	private fun postRoutineNotification(
+		context: Context,
+		task: RoutineTask,
+		slot: RoutineSlot,
+		notifyId: Int,
+		actionCode: Int
+	) {
 		if (!hasPostPermission(context)) {
 			return
 		}
-		val builder = NotificationCompat.Builder(context, NotifyChannels.WORD_ID)
+		val builder = NotificationCompat.Builder(context, NotifyChannels.ROUTINE_ID)
 			.setSmallIcon(R.drawable.ic_stat_dailycontrol)
-			.setContentTitle(context.getString(R.string.vocab_notify_title))
-			.setContentText(context.getString(R.string.vocab_notify_text))
-			.setContentIntent(buildTapIntent(context, MainActivity.ROUTE_TODAY, NOTIFY_ID_WORD))
+			.setContentTitle(context.getString(R.string.routine_notify_title, task.title))
+			.setContentText(routineNotifyText(context, task, slot))
+			.setContentIntent(buildTapIntent(context, MainActivity.ROUTE_TODAY, notifyId))
 			.setAutoCancel(true)
 
-		// 配置了跳转包名且设备上存在该应用时，追加「去背单词」动作
-		val packageName = SettingsRepository.get(context).vocabPackage.first()
-		if (packageName.isNotBlank()) {
+		// 配置了跳转包名且设备上存在该应用时，追加「去XX」动作
+		task.targetPackage?.let { packageName ->
 			val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)
 			if (launchIntent != null) {
 				builder.addAction(
 					0,
-					context.getString(R.string.vocab_action_go),
+					context.getString(R.string.routine_action_go, task.title),
 					PendingIntent.getActivity(
 						context,
-						NOTIFY_ID_WORD + 1,
+						actionCode,
 						launchIntent,
 						PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 					)
 				)
 			}
 		}
-		NotificationManagerCompat.from(context).notify(NOTIFY_ID_WORD, builder.build())
+		NotificationManagerCompat.from(context).notify(notifyId, builder.build())
 	}
 
-	fun cancelVocabNotification(context: Context) {
-		NotificationManagerCompat.from(context).cancel(NOTIFY_ID_WORD)
+	// 通知正文：按提醒方式说明打卡后的效果；任务配了自动记录再补一句
+	private fun routineNotifyText(context: Context, task: RoutineTask, slot: RoutineSlot): String {
+		val base = context.getString(
+			if (slot.isLoop) R.string.routine_notify_text_loop else R.string.routine_notify_text_once
+		)
+		return if (task.linkKind == RoutineTask.LINK_NONE) {
+			base
+		} else {
+			base + context.getString(R.string.routine_notify_text_linked)
+		}
+	}
+
+	// 提醒时刻 id → 通知 id
+	private fun routineNotifyId(slotId: Long): Int {
+		return (NOTIFY_ID_ROUTINE_BASE + slotId).toInt()
 	}
 
 	// 晚间规划提醒：primary=22:00 首次，false=23:00 二次；点击深链到规划页

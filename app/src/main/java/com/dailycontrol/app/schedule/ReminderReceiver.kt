@@ -65,13 +65,13 @@ class ReminderReceiver : BroadcastReceiver() {
 				}
 				DailyPlanner.rescheduleMeals(context)
 			}
-			// 背单词循环到点：未完成则发提醒通知（仅「去背单词」入口，确认在应用内），随后滚到下一锚点
-			ReminderReason.WORD_CYCLE -> {
-				val doneToday = SettingsRepository.get(context).vocabDoneDate.first() == LocalDate.now().toString()
-				if (!doneToday) {
-					Notifier.sendVocabNotification(context)
-				}
-				VocabPlanner.reschedule(context)
+			// 每日固定任务到点：未打卡才发提醒，随后续排下一个触发点（0.5.0，取代背单词专用分支）
+			in ReminderReason.ROUTINE_SLOT_BASE..ReminderReason.ROUTINE_SLOT_BASE + ReminderReason.ROUTINE_SLOT_MAX - 1 -> {
+				RoutinePlanner.onFired(context, (requestCode - ReminderReason.ROUTINE_SLOT_BASE).toLong())
+			}
+			// 调试：模拟固定任务提醒通知（独立编码，不改完成状态、不续排）
+			ReminderReason.ROUTINE_DEBUG -> {
+				Notifier.sendRoutineDebugNotification(context)
 			}
 			// 晚间规划首次提醒：未规划则发通知；同时动态排 23:00 的二次提醒（若尚未到）
 			ReminderReason.PLAN_PRIMARY -> {

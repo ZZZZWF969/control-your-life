@@ -45,7 +45,7 @@ internal fun DebugSection() {
 	var notifyGranted by remember { mutableStateOf(Notifier.hasPostPermission(context)) }
 	var testTodoHint by remember { mutableStateOf(false) }
 	var simMealHint by remember { mutableStateOf(false) }
-	var simVocabHint by remember { mutableStateOf(false) }
+	var simRoutineHint by remember { mutableStateOf(false) }
 	var simPlanHint by remember { mutableStateOf(false) }
 	var simWakeHint by remember { mutableStateOf(false) }
 	var simWakeLastHint by remember { mutableStateOf(false) }
@@ -226,20 +226,20 @@ internal fun DebugSection() {
 			)
 		}
 
-		// 30 秒后模拟背单词提醒：走真实循环逻辑（通知+动作+下一锚点续排），验证分支用
+		// 30 秒后模拟固定任务提醒：走独立调试码进入真实接收器分支与通知构建逻辑（不改完成状态、不续排）
 		Button(onClick = {
-			simVocabHint = true
+			simRoutineHint = true
 			ReminderScheduler.schedule(
 				context,
-				ReminderReason.WORD_CYCLE,
+				ReminderReason.ROUTINE_DEBUG,
 				System.currentTimeMillis() + 30_000L
 			)
 		}) {
-			Text(stringResource(R.string.settings_simulate_vocab))
+			Text(stringResource(R.string.settings_simulate_routine))
 		}
-		if (simVocabHint) {
+		if (simRoutineHint) {
 			Text(
-				text = stringResource(R.string.sim_vocab_scheduled),
+				text = stringResource(R.string.sim_routine_scheduled),
 				style = MaterialTheme.typography.bodySmall,
 				color = MaterialTheme.colorScheme.onSurfaceVariant
 			)

@@ -172,17 +172,28 @@ internal fun BackupSection() {
 									color = if (summary != null) MaterialTheme.colorScheme.onSurface
 									else MaterialTheme.colorScheme.onSurfaceVariant
 								)
-								Text(
-									text = if (summary != null) {
-										stringResource(
-											R.string.backup_entry_summary,
-											summary.dietRecords.size,
-											summary.exerciseRecords.size,
-											summary.todoTasks.size
-										)
-									} else {
-										stringResource(R.string.backup_unreadable) + "（" + info.displayName + "）"
-									},
+									// 0.5.0 起的备份多带一项固定任务数量；旧备份保持原来的三项摘要
+									Text(
+										text = if (summary != null) {
+											if (summary.hasRoutineData) {
+												stringResource(
+													R.string.backup_entry_summary_routine,
+													summary.dietRecords.size,
+													summary.exerciseRecords.size,
+													summary.todoTasks.size,
+													summary.routineTasks.size
+												)
+											} else {
+												stringResource(
+													R.string.backup_entry_summary,
+													summary.dietRecords.size,
+													summary.exerciseRecords.size,
+													summary.todoTasks.size
+												)
+											}
+										} else {
+											stringResource(R.string.backup_unreadable) + "（" + info.displayName + "）"
+										},
 									style = MaterialTheme.typography.bodySmall,
 									color = MaterialTheme.colorScheme.onSurfaceVariant
 								)
@@ -212,15 +223,30 @@ internal fun BackupSection() {
 			onDismissRequest = { restorePreview = null },
 			title = { Text(stringResource(R.string.backup_restore_confirm_title)) },
 			text = {
+				// 旧备份（0.5.0 之前）不含每日固定任务：确认框明说「现有任务会保留」，免得误以为会被清空
+				val exportedAt = TimeUtil.formatDateTime(summary.exportedAt)
 				Text(
-					stringResource(
-						R.string.backup_restore_confirm_text,
-						TimeUtil.formatDateTime(summary.exportedAt),
-						summary.dietRecords.size,
-						summary.nutrientItems.size,
-						summary.exerciseRecords.size,
-						summary.todoTasks.size
-					)
+					if (summary.hasRoutineData) {
+						stringResource(
+							R.string.backup_restore_confirm_text,
+							exportedAt,
+							summary.dietRecords.size,
+							summary.nutrientItems.size,
+							summary.exerciseRecords.size,
+							summary.todoTasks.size,
+							summary.routineTasks.size,
+							summary.routineSlots.size
+						)
+					} else {
+						stringResource(
+							R.string.backup_restore_confirm_text_legacy,
+							exportedAt,
+							summary.dietRecords.size,
+							summary.nutrientItems.size,
+							summary.exerciseRecords.size,
+							summary.todoTasks.size
+						)
+					}
 				)
 			},
 			confirmButton = {
