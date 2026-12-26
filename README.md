@@ -1,6 +1,6 @@
 # 每日掌控 · control-your-life
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: MITNC-1.1](https://img.shields.io/badge/License-MITNC--1.1-red.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Android-3DDC84.svg)]()
 [![Language](https://img.shields.io/badge/Kotlin%20%2B%20Jetpack%20Compose-2.3-7F52FF.svg)]()
 
@@ -76,4 +76,4 @@
 
 ## 许可
 
-[MIT](LICENSE)
+[MITNC-1.1](LICENSE)
